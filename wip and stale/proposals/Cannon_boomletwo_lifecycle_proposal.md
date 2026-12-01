@@ -39,25 +39,30 @@ durable accepted identity for each setup peer and the certificate that changed i
 Keep each device's management identity separate from the copied logical peer
 identity. Bind the encrypted transfer to the setup, source, designated target,
 and attempt, with normal-key authorization and trusted-device review. Reserve
-the target before export. Commit inactive import and the original `BackupDone`
-receipt together; exact retries return that receipt. An ambiguous import keeps
-the backup slot occupied until resolved.
+the target before export. Boomletwo enters `BACKUP_INACTIVE` in the same commit
+that saves the imported state and original `BackupDone` receipt. Exact retries
+return that receipt. An ambiguous import keeps the backup slot occupied until
+resolved.
 
 ### Key replacement certificate
 
-The replacement message contains the two identity public keys:
+Boomletwo creates both signatures in the replacement certificate. It signs the
+setup ID and the two identity public keys with the imported Boomlet identity key
+to create `signed_replacement`, the inner signed message. After verifying
+Iso's normal-key authorization and the ST response, Boomletwo signs the complete
+saved inner message with its own identity key to finish the certificate.
 
 ```text
-BoomletIdentityReplacement {
-  boomlet_identity_pubkey,
-  boomletwo_identity_pubkey
+BoomletIdentityReplacement {  // schema 60, version 1
+  boomlet_pubkey: bytes33,
+  backup_boomlet_pubkey: bytes33
 }
 
 replacement := BoomletIdentityReplacement {
-  boomlet_identity_pubkey: imported_boomlet_identity_pubkey,
-  boomletwo_identity_pubkey: own_identity_pubkey
+  boomlet_pubkey: imported_boomlet_identity_pubkey,
+  backup_boomlet_pubkey: own_identity_pubkey
 }
-authorized_replacement := sign_message(
+signed_replacement := sign_message(
   imported_boomlet_identity_private_key,
   "Boomerang/boomletwo/key_replacement",
   (setup_instance_id, replacement)
@@ -65,68 +70,97 @@ authorized_replacement := sign_message(
 replacement_certificate := sign_message(
   own_identity_private_key,
   "Boomerang/boomletwo/key_acceptance",
-  authorized_replacement
+  signed_replacement
 )
 ```
 
-Both signatures are produced by Boomletwo. The outer signature covers the
-complete inner signed message. Each signature uses the selected protocol
-version through `sign_message`; the inner signed tuple binds the setup.
-Boomletwo takes both keys from protected state and signs only its imported
-source identity and its own designated backup identity.
+Both signatures use the selected protocol version through `sign_message`.
+Boomletwo takes the setup ID and both identity keys from protected state.
 
 ### Activation
 
-Iso authorizes the exact setup and replacement pair for a fresh activation
-attempt identified by `activation_nonce`.
+Iso authorizes one activation attempt by signing the setup ID, the two identity
+public keys and the fresh nonce supplied by Boomletwo.
 
 ```text
-activation_authorization := sign_message(
-  normal_privkey,
+activation_request_signed_by_normal_0 := sign_message(
+  normal_privkey_0,
   "Boomerang/boomletwo/activation_authorization",
-  (setup_instance_id, replacement, activation_nonce)
+  (setup_instance_id, replacement, nonce)
 )
 ```
 
+In this sequence, `normal_privkey_0` is the even-Y BIP340 scalar of the
+reconstructed normal key. Boomletwo verifies the signature against
+`0x02 || normal_pubkey_0`, the compressed encoding of its stored x-only key.
+
 1. The user connects the designated Boomletwo to Iso and requests activation.
-   Boomletwo enters `ACTIVATING` and durably saves the signing request with a
-   fresh `bytes32` `activation_nonce` and the exact `authorized_replacement`
-   before returning the request to Iso.
-2. Iso reconstructs the normal key and signs `activation_authorization`.
-   Boomletwo verifies the signature against its stored `normal_pubkey` and
-   matches the setup, key pair and nonce against the saved attempt. It durably
-   saves the accepted authorization and exact authenticated ST query before
-   outputting the query. Iso relays the query and response across the ST air gap.
-3. ST verifies Boomletwo's query and the imported identity's authorization of
-   the replacement pair. It displays the setup, replacement operation and stored
-   consent counter under ADR 0010, confirms the user's intent and collects a
-   fresh duress response under SPEC Section 16.2. Boomletwo verifies the
-   authenticated response against the saved query and combines the mismatch
-   result with its saved `under_duress` flag using OR.
-4. While still on Iso, Boomletwo creates the outer signature and atomically
-   commits `ACTIVE`, consumption of the ST response, the exact replacement
-   certificate, the resulting `under_duress` flag and a pending ordinary
-   placeholder delivery gate. Both valid answer results follow the same flow
-   and set the same gate. Restart and exact retries recover the saved result
-   and preserve the flag and gate.
-5. The user moves Boomletwo from Iso to Niso. Boomletwo returns the saved
-   replacement certificate. Niso distributes it to the other peers and the paired
-   ST, WT and SAR. Each recipient returns its saved result for an exact retained
-   certificate before applying new-certificate checks. For a new certificate,
-   verify both domains, signatures, setup binding and key fields. The inner
-   signer must equal that peer's currently accepted key; the outer signer must
-   equal the replacement's Boomletwo key.
-6. Each recipient atomically stores the new accepted identity and exact
-   certificate before acknowledging or processing a subsequent action. It
-   accepts future protocol actions for that peer only under Boomletwo's key.
-   Conflicting or reversed replacements are rejected.
+   The user supplies the network, mnemonic, passphrase, account and key index
+   for normal-key reconstruction. Iso reconstructs `normal_privkey_0`.
+2. Iso sends only the activation command to Boomletwo.
+3. Boomletwo checks that it is `BACKUP_INACTIVE`. It returns a signing request
+   containing the setup ID, both identity public keys and a fresh `bytes32`
+   `nonce`. It holds one outstanding request in volatile memory
+   for the current Iso connection.
+   The device stays `BACKUP_INACTIVE` until it verifies the reply from Iso.
+4. Iso signs the request with `normal_privkey_0` and sends
+   `activation_request_signed_by_normal_0` to Boomletwo.
+5. Boomletwo verifies the signature against its stored `normal_pubkey_0` and
+   matches the setup, key pair and nonce against the outstanding request for the
+   current Iso connection. It reserves durable recovery storage and creates
+   `signed_replacement` using its imported Boomlet identity key. It builds
+   the ST query packet from that inner signed message and a CBC-CMAC envelope
+   for the paired ST containing the request, stored consent counter and fresh
+   duress challenge. It atomically enters `ACTIVATING` and saves the request,
+   accepted signature, inner signed message and exact ST query packet before
+   returning the packet to Iso.
+6. Iso relays the query packet unchanged to ST across the air gap.
+7. ST verifies the inner signature using the enrolled Boomlet public key. It
+   uses the Boomletwo public key in that signed message to authenticate the
+   query and checks that the setup ID and key pair match. It displays the setup,
+   replacement operation and stored consent counter under ADR 0010, then
+   requests confirmation and presents the fresh duress challenge under SPEC
+   Section 16.2.
+8. The user confirms the replacement on ST and answers the challenge.
+9. ST signs the activation nonce, digest of the exact query packet, user
+   confirmation and five original challenge indices. It encrypts the signed
+   response for Boomletwo, saves the exact envelope and sends it to Iso.
+10. Iso relays the response envelope unchanged to Boomletwo.
+11. Boomletwo verifies the envelope and ST signature, confirmation, nonce,
+    query digest and indices against its saved attempt. It combines the
+    mismatch result with its saved `under_duress` flag using OR.
+    While still attached to Iso, it signs the exact saved inner message with
+    its own identity key and atomically commits `ACTIVE`, consumption of the ST
+    response, the exact replacement certificate, the resulting `under_duress`
+    flag and a pending ordinary placeholder delivery gate. It reports completion
+    to Iso. Both valid answer results follow the same flow and set the same
+    gate. Restart and exact retries recover the saved result and preserve the
+    flag and gate.
+12. The user moves Boomletwo from Iso to Niso and requests certificate delivery.
+13. Niso requests the saved certificate from Boomletwo.
+14. Boomletwo returns the exact saved replacement certificate.
+15. Niso distributes the certificate to the other peers and the paired ST, WT
+    and SAR.
+16. Each recipient returns its saved result for an exact retained certificate
+    before applying new-certificate checks. It verifies both domains,
+    signatures, setup binding and key fields. The inner signer must equal the
+    peer's currently accepted key. The outer signer must equal the replacement's
+    Boomletwo key. The recipient rejects a second replacement for the slot and
+    a target key equal by x-coordinate to the source or another peer's original
+    or accepted key in its authenticated setup records.
+    It signs an installation receipt over the setup ID and SHA-256 digest of
+    the complete canonical certificate. It atomically stores the receipt,
+    accepted identity and exact certificate before returning the receipt to
+    Niso or processing a subsequent action. It accepts new protocol actions
+    for that peer only under Boomletwo's key.
 
 Iso holds activation working state in volatile memory while powered on.
-Shutdown or power loss clears that state. After powering Iso back on, the user
-requests resumption from Boomletwo. Boomletwo returns the saved signing request
-while awaiting normal-key authorization, or the saved ST query while awaiting
-the ST response. Iso reconstructs the normal key when it needs to sign. After
-activation commits, Boomletwo reports completion.
+Boomletwo discards an unapproved request when the Iso connection closes or
+Boomletwo resets. To recover before normal-key authorization, the user starts
+on a new connection and Iso signs a new request. After normal-key authorization,
+the user can resume from Boomletwo's durable `ACTIVATING` state and retrieve the
+exact saved ST query packet. After activation commits, Boomletwo reports
+completion.
 
 Boomletwo verifies the normal-key authorization and ST response locally. The
 certificate carries the two nested identity signatures used by recipients.
@@ -158,27 +192,29 @@ sessions where the checkpoint procedure permits a restart.
 
 1. WT sends Boomletwo the original Boomlet's signed `TxCommit` with its signed
    placeholder wrapper and the latest signed ping exchange among all five
-   peers. Include the original Boomlet's own signed ping, its detached encrypted
-   checkpoint and the transaction, approval and phase evidence needed to verify
-   their common `approved_withdrawal_id`. Boomletwo verifies historical
-   signatures under the recorded identities and checks the WT authority and
-   setup binding.
-2. Boomletwo installs the authenticated recovery state while preserving its
-   replacement identity, activation record and pending delivery gate. If its
-   stored state or the authenticated checkpoint signals duress, retain duress.
-   Combine those flags and the activation-check mismatch using OR. Retain
-   consent and replay restrictions, exact earlier duties and the conservative digging floor.
+   peers. WT includes the original Boomlet's own signed ping, its detached
+   encrypted checkpoint and the transaction, approval and phase evidence needed
+   to verify their common `approved_withdrawal_id`.
+2. Boomletwo verifies historical signatures under the recorded identities and
+   checks WT authority and setup binding. It installs authenticated recovery
+   state while preserving its replacement identity, activation record and
+   pending delivery gate. It combines the stored and checkpoint duress flags
+   and the activation-check mismatch using OR. It retains consent and replay
+   restrictions, exact earlier duties and the conservative digging floor.
    Historical exchanges restore state without earning new counter progress.
-3. Boomletwo saves a fresh next-sequence ping signed under its replacement
+   Boomletwo saves a fresh next-sequence ping signed under its replacement
    identity, including a newly encrypted ordinary withdrawal placeholder
-   generated from `under_duress`. Bind the delivery gate to that exact
-   placeholder and `approved_withdrawal_id` before output. Send this ping even
+   generated from `under_duress`. It binds the delivery gate to that exact
+   placeholder and `approved_withdrawal_id` before sending the ping, including
    when the recovered state is already reached or has an all-reached collection.
-4. WT forwards the placeholder to the setup-bound SAR under SPEC Section 15.7.
-   WT and SAR process it under the replacement identity using the ordinary
-   withdrawal contexts, replay rules and fixed acknowledgment behavior.
-   Receipt-only delivery can complete independently of another full pong round.
-5. Boomletwo verifies the SAR signature and exact saved placeholder before
+3. WT forwards the placeholder under the replacement identity to the setup-bound
+   SAR using the ordinary withdrawal context and replay rules in SPEC Section 15.7.
+4. SAR processes the placeholder under the replacement identity and returns the
+   exact receipt to WT using the ordinary replay rules and fixed acknowledgment
+   behavior.
+5. WT relays the receipt to Boomletwo. Receipt-only delivery can complete
+   independently of another full pong round.
+6. Boomletwo verifies the SAR signature and exact saved placeholder before
    discharging this gate. Until then, block further withdrawal progress,
    signing, fragment export and cleanup. An earlier receipt or reached
    collection cannot discharge it. Safe and duress cases follow the same path.
@@ -339,6 +375,8 @@ the old setup.
 ### BW-SR-16 Cancellation and completion
 
 Define durable outcomes and safe cancellation at every interruption point.
+Closing the connection invalidates an unapproved request. Cancellation of an
+admitted attempt must invalidate its nonce before a different attempt can begin.
 Retain accepted duress and outstanding SAR delivery when an attempt is
 interrupted. A committed certificate remains retrievable and is never cancelled
 by a lost acknowledgment. Name the services, storage, delivery and user actions
@@ -355,8 +393,8 @@ rollback and storage assumptions separately.
 | Case | Exercise and required result | Requirements |
 | --- | --- | --- |
 | BW-T01 | Activate offline with Iso authorization and the paired ST, then move Boomletwo to Niso. Deliver the exact saved certificate and verify each recipient accepts future actions only under the replacement key. | 01, 02, 09, 10, 12 |
-| BW-T02 | Omit either approval, replay an Iso signature or ST answer for another nonce, and substitute setup or key fields. Reject unauthorized transitions. | 03, 12, 14 |
-| BW-T03 | Interrupt each import, activation and recipient-installation write or reply. Test Iso shutdown and power loss before and after Boomletwo accepts the signature. Resume from Boomletwo's saved stage, recover the committed result or block. | 01, 04, 09, 16 |
+| BW-T02 | Send unsigned starts, replay an Iso signature after closing its connection or resetting Boomletwo, replay an ST answer for another nonce, and substitute setup or key fields. Reject unauthorized transitions. Unsigned starts produce only a volatile challenge. | 02, 03, 12, 14 |
+| BW-T03 | Interrupt each import, activation and recipient-installation write or reply. Before accepted normal-key authorization, establish a new connection and obtain a fresh nonce. After acceptance, recover the saved query or committed result. Block ambiguous outcomes. | 01, 04, 09, 16 |
 | BW-T04 | Lose `BackupDone`, retry, conflict imports, and race targets; keep one reservation and successor. | 03, 04, 11 |
 | BW-T05 | Hide later duress, WT, consent, or signing state behind a valid old snapshot; recover duties or block. | 05, 07, 15 |
 | BW-T06 | Restore a recipient's predecessor mapping or replay a certificate after replacement; retain the committed accepted key and exact result. | 01, 09, 11, 14 |
@@ -377,10 +415,12 @@ security claim.
 
 ## Decisions and integration
 
-- Complete canonical activation authorization, certificate and ST query encodings,
-  recovery package bounds, protected lifecycle writes and exact retry outputs.
+- Produce signed and encrypted activation vectors. Specify recovery package
+  bounds and validate protected lifecycle writes and exact retry outputs.
 - Specify ST authentication and review, recipient installation, channel changes
-  and distribution of the saved certificate.
+  and distribution of the saved certificate in SPEC. Retain the authenticated
+  original Boomlet key and setup ID on ST and associate that binding with the
+  SAR rescue registration during setup finalization.
 - Finish interrupted-withdrawal recovery, earlier-duty recovery and signing
   disposition with the checkpoint proposal, including the first ordinary
   placeholder delivery gate.

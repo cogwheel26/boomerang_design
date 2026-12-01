@@ -1,0 +1,115 @@
+@startuml boomletwo_activation
+skinparam sequenceMessageAlign left
+title Boomletwo Activation Sequence Diagram (Without States)
+
+box "User Side" #AliceBlue
+actor User order 1 #LightCyan
+participant Iso order 2 #LightBlue
+participant ST order 4 #Violet
+participant Boomletwo order 4 #LightGray
+participant Niso order 5 #LightGreen
+end box
+actor Recipient order 100
+
+autonumber "<b>[00]"
+
+group Fresh offline activation
+' Step 1
+User o-> Iso: <b>ActivationIsoInput1</b> \n magic: "boomletwo_activation_start" \n network \n mnemonic \n passphrase \n account \n key_index
+hnote over Iso #LavenderBlush: The user connects the designated Boomletwo to Iso. Iso reconstructs normal_privkey_0.
+
+' Step 2
+Iso o-> Boomletwo: <b>ActivationIsoBoomletwoMessage1</b> \n magic: "boomletwo_activation_start"
+hnote over Boomletwo #Pink: Assert state == BACKUP_INACTIVE
+hnote over Boomletwo #LavenderBlush: Boomletwo holds the request in volatile memory for the current connection.
+hnote over Boomletwo #Lavender: BoomletIdentityReplacement { \n boomlet_pubkey, \n backup_boomlet_pubkey \n } \n ActivationRequest = ( \n setup_instance_id, \n replacement: BoomletIdentityReplacement, \n nonce \n )
+hnote over Boomletwo #Lavender: activation_request := ( \n setup_instance_id: setup_instance_id, \n replacement: BoomletIdentityReplacement{ \n   boomlet_pubkey: boomlet_0_identity_pubkey, \n   backup_boomlet_pubkey: boomletwo_Identity_pubkey \n }, \n nonce: random_bytes(32) \n )
+
+' Step 3
+Boomletwo o-> Iso: <b>ActivationBoomletwoIsoMessage1</b> \n activation_request = ( \n setup_instance_id, \n replacement, \n nonce \n )
+hnote over Iso #Lavender: activation_request_signed_by_normal_0 := sign_message(normal_privkey_0, \n "Boomerang/boomletwo/activation_authorization", activation_request)
+
+' Step 4
+Iso o-> Boomletwo: <b>ActivationIsoBoomletwoMessage2</b> \n activation_request_signed_by_normal_0
+hnote over Boomletwo #Pink: Assert state == BACKUP_INACTIVE \n Assert activation_request belongs to current connection \n Assert verify_signature(0x02 || normal_pubkey_0, \n "Boomerang/boomletwo/activation_authorization", activation_request_signed_by_normal_0) == True \n Assert activation_request_signed_by_normal_0.content == activation_request
+hnote over Boomletwo #LavenderBlush: Boomletwo reserves durable recovery storage after accepting the normal-key signature.
+hnote over Boomletwo #Lavender: ReplacementContent = ( \n setup_instance_id, \n replacement: BoomletIdentityReplacement \n ) \n ActivationStQuery = ( \n request: ActivationRequest, \n consent_counter, \n duress_check_space: DuressCheckSpace \n ) \n ActivationStQueryPacket = ( \n signed_replacement: SignedMessage<ReplacementContent>, \n encrypted_query: CbcCmacEnvelope<ActivationStQuery> \n )
+hnote over Boomletwo #Lavender: signed_replacement := sign_message(boomlet_0_identity_privkey, \n "Boomerang/boomletwo/key_replacement", ( \n setup_instance_id: activation_request.setup_instance_id, \n replacement: activation_request.replacement \n )) \n duress_check_space := DuressCheckSpace{space: random_permutation([1..193])} \n activation_st_query_encrypted_by_boomletwo_for_st := encrypt_for_st_0( \n context: canonical_encode("boomletwo_activation_st_query"), \n content: ( \n request: activation_request, \n consent_counter: consent_counter, \n duress_check_space: duress_check_space \n )) \n activation_st_query_packet := ( \n signed_replacement: signed_replacement, \n encrypted_query: activation_st_query_encrypted_by_boomletwo_for_st \n )
+hnote over Boomletwo #Lavender: state := ACTIVATING
+hnote over Boomletwo #LavenderBlush: Boomletwo atomically commits ACTIVATING with activation_request, signed_replacement, \n activation_request_signed_by_normal_0, duress_check_space and the exact activation_st_query_packet. \n It then discards the volatile request copy.
+
+' Step 5
+Boomletwo o-> Iso: <b>ActivationBoomletwoIsoMessage2</b> \n activation_st_query_packet = ( \n signed_replacement: signed_replacement, \n encrypted_query: activation_st_query_encrypted_by_boomletwo_for_st \n )
+
+' Step 6
+Iso o-> ST: <b>ActivationIsoStMessage1</b> \n activation_st_query_packet = ( \n signed_replacement: signed_replacement, \n encrypted_query: activation_st_query_encrypted_by_boomletwo_for_st \n )
+hnote over ST #Lavender: query_digest := sha256(canonical_encode(activation_st_query_packet))
+hnote over ST #Pink: Assert verify_signature(boomlet_0_identity_pubkey, \n "Boomerang/boomletwo/key_replacement", signed_replacement) == True \n Assert signed_replacement.content.setup_instance_id == setup_instance_id \n Assert signed_replacement.content.replacement.boomlet_pubkey == boomlet_0_identity_pubkey
+hnote over ST #Lavender: replacement := signed_replacement.content.replacement \n boomletwo_Identity_pubkey := replacement.backup_boomlet_pubkey \n activation_st_query := decrypt_from_boomletwo(context: canonical_encode("boomletwo_activation_st_query"), \n envelope: activation_st_query_encrypted_by_boomletwo_for_st)
+hnote over ST #Pink: Assert activation_st_query.request.setup_instance_id == setup_instance_id \n Assert activation_st_query.request.replacement == replacement \n Assert count(activation_st_query.duress_check_space.space) == 193 \n Assert set(activation_st_query.duress_check_space.space) == set([1..193])
+hnote over ST #Pink: Assert the enrolled peer's replacement slot is unused \n Assert no conflicting ST input is outstanding
+hnote over ST #Lavender: duress_display_columns, retained_display_maps := create_duress_display_columns(activation_st_query.duress_check_space.space)
+hnote over ST #LavenderBlush: ST saves query_digest, the request and consent counter from activation_st_query, \n duress_display_columns and retained_display_maps in one commit.
+
+' Step 7
+ST o-> User: <b>ActivationStOutput1</b> \n magic: "boomletwo_activation_review" \n setup_instance_id \n replacement \n consent_counter: activation_st_query.consent_counter \n duress_display_columns
+hnote over User #LavenderBlush: The user confirms the displayed setup and replacement pair.
+hnote over User #Lavender: user_selection := select_one_from_each(duress_display_columns)
+
+' Step 8
+User o-> ST: <b>ActivationStInput1</b> \n confirmed \n user_selection
+hnote over ST #Pink: Assert confirmed == True \n Assert user_selection is bound to the displayed query \n Assert count(user_selection) == 5 \n Assert min(user_selection) >= 1 && max(user_selection) <= 193
+hnote over ST #Lavender: duress_signal_index := map_to_original_indices(user_selection, retained_display_maps)
+hnote over ST #Pink: Assert count(duress_signal_index) == 5 \n Assert all_unique(duress_signal_index) \n Assert min(duress_signal_index) >= 1 && max(duress_signal_index) <= 193
+hnote over ST #Lavender: ActivationStResponse = ( \n nonce, \n query_digest, \n confirmed, \n duress_signal_index: DuressSignalIndex \n )
+hnote over ST #Lavender: activation_st_response_signed_by_st := sign_message(st_0_identity_privkey, \n "Boomerang/boomletwo/activation_st_response", ( \n nonce: activation_st_query.request.nonce, \n query_digest: query_digest, \n confirmed: confirmed, \n duress_signal_index: DuressSignalIndex{indices: duress_signal_index} \n )) \n activation_st_response_signed_by_st_encrypted_by_st_for_boomletwo := encrypt_for_boomletwo( \n context: canonical_encode("boomletwo_activation_st_response"), \n content: activation_st_response_signed_by_st)
+hnote over ST #LavenderBlush: ST saves the exact encrypted response before returning it.
+hnote over ST #LavenderBlush: A refusal stays local to ST.
+
+' Step 9
+ST o-> Iso: <b>ActivationStIsoMessage1</b> \n activation_st_response_signed_by_st_encrypted_by_st_for_boomletwo
+
+' Step 10
+Iso o-> Boomletwo: <b>ActivationIsoBoomletwoMessage3</b> \n activation_st_response_signed_by_st_encrypted_by_st_for_boomletwo
+hnote over Boomletwo #Pink: Assert state == ACTIVATING
+hnote over Boomletwo #Lavender: activation_st_response_signed_by_st := decrypt_from_st_0( \n context: canonical_encode("boomletwo_activation_st_response"), \n envelope: activation_st_response_signed_by_st_encrypted_by_st_for_boomletwo)
+hnote over Boomletwo #Pink: Assert verify_signature(st_0_identity_pubkey, \n "Boomerang/boomletwo/activation_st_response", activation_st_response_signed_by_st) == True
+hnote over Boomletwo #Lavender: activation_st_response := activation_st_response_signed_by_st.content \n duress_signal_index := activation_st_response.duress_signal_index.indices
+hnote over Boomletwo #Pink: Assert activation_st_response.confirmed == True \n Assert activation_st_response.nonce == activation_request.nonce \n Assert activation_st_response.query_digest == sha256(canonical_encode(activation_st_query_packet)) \n Assert count(duress_signal_index) == 5 \n Assert all_unique(duress_signal_index) \n Assert min(duress_signal_index) >= 1 && max(duress_signal_index) <= 193
+hnote over Boomletwo #Lavender: ReplacementCertificate = SignedMessage<SignedMessage<ReplacementContent>>
+hnote over Boomletwo #Lavender: duress_signal := [duress_check_space.space[index - 1] for index in duress_signal_index] \n under_duress := under_duress | (compare_all_five_unordered(duress_signal, duress_consent_set) == False) \n replacement_certificate := sign_message(boomletwo_Identity_privkey, \n "Boomerang/boomletwo/key_acceptance", signed_replacement) \n state := ACTIVE
+hnote over Boomletwo #LavenderBlush: Boomletwo atomically commits ACTIVE, consumption of the exact ST response, under_duress, \n replacement_certificate, the pending ordinary placeholder gate and the exact ActivationBoomletwoIsoMessage3. \n Both duress results set the same gate and return the same status.
+
+' Step 11
+Boomletwo o-> Iso: <b>ActivationBoomletwoIsoMessage3</b> \n magic: "boomletwo_activation_committed" \n setup_instance_id: activation_request.setup_instance_id \n nonce: activation_request.nonce
+end
+
+group Replacement certificate delivery
+' Step 12
+User o-> Niso: <b>ActivationNisoInput1</b> \n magic: "boomletwo_request_replacement_certificate"
+hnote over Niso #LavenderBlush: The user moves the activated Boomletwo from Iso to Niso.
+
+' Step 13
+Niso o-> Boomletwo: <b>ActivationNisoBoomletwoMessage1</b> \n magic: "boomletwo_request_replacement_certificate"
+hnote over Boomletwo #Pink: Assert state == ACTIVE
+
+' Step 14
+Boomletwo o-> Niso: <b>ActivationBoomletwoNisoMessage1</b> \n replacement_certificate
+hnote over Niso #LavenderBlush: The delivery exchange runs independently for each other peer, the paired ST, the active WT and the setup-bound SAR.
+
+' Step 15
+Niso o-> Recipient: <b>ActivationNisoRecipientMessage1</b> \n replacement_certificate
+hnote over Recipient #Lavender: signed_replacement := replacement_certificate.content \n setup_instance_id, replacement := signed_replacement.content \n peer_position := original_peer_position(setup_instance_id, replacement.boomlet_pubkey)
+hnote over Recipient #LavenderBlush: Resolve the position from the authenticated setup binding to the original Boomlet key. \n Return the saved receipt for the exact retained certificate before the following checks for a new certificate.
+hnote over Recipient #Pink: Assert setup_instance_id matches the retained setup \n Assert peer_position exists and its replacement slot is unused \n Assert accepted_identity[peer_position] == replacement.boomlet_pubkey \n Assert verify_signature(replacement.boomlet_pubkey, \n "Boomerang/boomletwo/key_replacement", signed_replacement) == True \n Assert verify_signature(replacement.backup_boomlet_pubkey, \n "Boomerang/boomletwo/key_acceptance", replacement_certificate) == True \n Assert replacement.boomlet_pubkey.x != replacement.backup_boomlet_pubkey.x \n Assert replacement.backup_boomlet_pubkey.x differs from the x-coordinates of original and accepted keys at other positions in authenticated setup records
+hnote over Recipient #Lavender: ActivationInstallReceipt = ( \n setup_instance_id, \n certificate_digest \n )
+hnote over Recipient #Lavender: activation_install_receipt_signed_by_recipient := sign_message(recipient_identity_private_key, \n "Boomerang/boomletwo/key_installation_receipt", ( \n setup_instance_id: setup_instance_id, \n certificate_digest: sha256(canonical_encode(replacement_certificate)) \n )) \n accepted_identity[peer_position] := replacement.backup_boomlet_pubkey
+hnote over Recipient #LavenderBlush: The recipient commits the accepted key, exact certificate and signed receipt together before output. \n It uses the installed key for future actions by this peer position and verifies historical evidence with the recorded key and context.
+
+' Step 16
+Recipient o-> Niso: <b>ActivationRecipientNisoMessage1</b> \n activation_install_receipt_signed_by_recipient
+hnote over Niso #Pink: Assert verify_signature(expected_recipient_key, \n "Boomerang/boomletwo/key_installation_receipt", activation_install_receipt_signed_by_recipient) == True \n Assert activation_install_receipt_signed_by_recipient.content == ( \n setup_instance_id: setup_instance_id, \n certificate_digest: sha256(canonical_encode(replacement_certificate)) \n )
+end
+
+hnote over Boomletwo, Recipient #LavenderBlush: Withdrawal continuation uses the recovered evidence and the exact SAR receipt \n for the fresh ordinary withdrawal placeholder before further dependent progress.
+@enduml
