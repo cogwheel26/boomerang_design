@@ -28,7 +28,7 @@ end note
 note over Boomlet #LightYellow
   <b>Boomlet setup states</b>
   EMPTY -> INSTALLED -> ST_ENROLLED -> PARAMS_REVIEWED -> PARAMETERS_AGREED
-  -> WT_READY -> SAR_READY -> BACKUP_READY
+  -> WT_READY -> SAR_READY -> BOOMLET_READY
 end note
 
 group SAR registration
@@ -161,12 +161,12 @@ note over Boomlet #Pink: Accept under G-BACKUP-DONE; mark backup complete
 else User skips backup
 ref over User, Iso, Boomlet: Skip backup through Iso
 end
-note over Boomlet #Lavender: C_backup := checkpoint(setup_instance_id, backup_ready, C_sar)
-Boomlet -> Peers: S-BACKUP-9  Sig_Boomlet(C_backup) via Niso
-Peers --> Boomlet: S-BACKUP-10  matching Sig_Boomlet_j(C_backup) from every other peer via Niso
+note over Boomlet #Lavender: C_final := checkpoint(setup_instance_id, boomlet_ready, C_sar)
+Boomlet -> Peers: S-BACKUP-9  Sig_Boomlet(C_final) via Niso
+Peers --> Boomlet: S-BACKUP-10  matching Sig_Boomlet_j(C_final) from every other peer via Niso
 note over Boomlet #Pink
   Accept the local signature and four peer signatures under G-SETUP-CHECKPOINT.
-  SAR_READY -> BACKUP_READY; persist final checkpoint before success.
+  SAR_READY -> BOOMLET_READY; persist final checkpoint before success.
 end note
 Boomlet --> User: S-DONE  setup complete via Niso
 end

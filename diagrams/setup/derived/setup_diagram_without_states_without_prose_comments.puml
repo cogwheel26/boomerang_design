@@ -375,8 +375,8 @@ User o-> Niso:  <b>SetupNisoInput4 \n magic: "setup_user_is_informed_that_boomle
 
 ' Step 89
 Niso o-> Boomlet:  <b>SetupNisoBoomletMessage11 \n magic: "setup_boomlet_closed_finish_setup"
-group Backup-ready checkpoint synchronization
-hnote over Boomlet #Lavender:  setup_checkpoint := tagged_sha256("Boomerang/setup_phase_checkpoint", \n canonical_encode(setup_instance_id, "backup_ready", setup_checkpoint)) \n setup_checkpoint_signed_by_boomlet_0 := sign_message(boomlet_0_identity_privkey, \n "Boomerang/setup/phase_checkpoint", setup_checkpoint)
+group Final setup checkpoint synchronization
+hnote over Boomlet #Lavender:  setup_checkpoint := tagged_sha256("Boomerang/setup_phase_checkpoint", \n canonical_encode(setup_instance_id, "boomlet_ready", setup_checkpoint)) \n setup_checkpoint_signed_by_boomlet_0 := sign_message(boomlet_0_identity_privkey, \n "Boomerang/setup/phase_checkpoint", setup_checkpoint)
 
 ' Step 90 - Step 1
 Boomlet o-> Niso:  <b>SetupBoomletNisoMessage11 \n setup_checkpoint_signed_by_boomlet_0

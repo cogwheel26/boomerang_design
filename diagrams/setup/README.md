@@ -254,15 +254,15 @@ messages or `BoomerangParamsSeed` fields.
 
 88. Niso receives {magic: "setup_user_is_informed_that_boomlet_is_closed"} from User and proceeds to tell Boomlet to finish the setup procedure.
 
-89. Boomlet receives {magic: "setup_boomlet_closed_finish_setup"} from Niso. It updates setup_checkpoint from setup_instance_id, phase "backup_ready", and previous setup_checkpoint and signs it with boomlet_0_identity_privkey under domain "Boomerang/setup/phase_checkpoint". The peer-specific BackupDone receipt is not hashed into setup_checkpoint.
+89. Boomlet receives {magic: "setup_boomlet_closed_finish_setup"} from Niso. It updates setup_checkpoint from setup_instance_id, phase "boomlet_ready", and previous setup_checkpoint and signs it with boomlet_0_identity_privkey under domain "Boomerang/setup/phase_checkpoint". The peer-specific BackupDone receipt is not hashed into setup_checkpoint.
 
 90. Niso receives setup_checkpoint_signed_by_boomlet_0 and shares it with Peers.
 
 91. Niso receives setup_checkpoint_signed_by_boomlet_i for peer indices 1 through 4 from Peers while sharing its local signed checkpoint. It verifies each peer signature under domain "Boomerang/setup/phase_checkpoint", requires each signed content value to equal setup_checkpoint, and forms setup_checkpoint_signed_by_all_peers from those four peer values.
 
-92. Boomlet receives setup_checkpoint_signed_by_all_peers, a collection for peer indices 1 through 4, from Niso. It verifies each peer signature under domain "Boomerang/setup/phase_checkpoint" and requires every signed content value to equal setup_checkpoint. It persists setup_checkpoint as its local final setup_checkpoint and finishes setup only after all four peer checks succeed.
+92. Boomlet receives setup_checkpoint_signed_by_all_peers, a collection for peer indices 1 through 4, from Niso. It verifies each peer signature under domain "Boomerang/setup/phase_checkpoint" and requires every signed content value to equal setup_checkpoint. It atomically persists the final setup_checkpoint and enters BOOMLET_READY after all four peer checks succeed.
 
-93. Niso receives {magic: "setup_done"} from Boomlet and proceeds to inform User that setup is finished. setup_instance_id is already part of the agreed setup state, and the final `setup_checkpoint` remains local to Boomlet.
+93. Niso receives {magic: "setup_done"} from Boomlet and informs User that setup is finished.
 
 94. User receives {magic: "setup_done"} from Niso.
 
@@ -279,9 +279,8 @@ messages or `BoomerangParamsSeed` fields.
 - Signed `boomerang_params_fingerprint` values bind the setup ID through
   `BoomerangParams` and prove all peers derived the same runtime projection.
 - `setup_checkpoint` is updated with phase labels `parameters_agreed`,
-  `wt_ready`, `sar_ready`, and `backup_ready`.
+  `wt_ready`, `sar_ready`, and `boomlet_ready`.
 - WT and SAR receipts, and either a backup receipt or normal-key-authorized
   skip, are verified locally before signing `setup_checkpoint`, but are not
   hashed into it.
-- The final `setup_checkpoint` is the local setup-completion checkpoint.
-  Completion messages do not transmit it or duplicate `setup_instance_id`.
+- The final `setup_checkpoint` records local setup completion.

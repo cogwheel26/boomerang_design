@@ -33,7 +33,7 @@ normative for exact protocol behavior.
 | **Iso** | The isolated environment that derives or reconstructs the normal key and participates in setup and final signing. |
 | **Niso** | The online environment used for peer and WT coordination, Tor communication, and Bitcoin RPC access. It is not trusted to authorize a spend. |
 | **Boomlet** | The active trusted device. It holds host-inaccessible private material and protocol state, evaluates ST input, generates the fresh withdrawal mystery, enforces progress, and participates in signing. |
-| **Boomletwo** | The designated inactive backup device. It may receive setup state only through the authorized, authenticated, target-bound backup envelope. Activation, revocation, and anti-clone procedures remain open. |
+| **Boomletwo** | The designated backup device. It may receive setup state only through the authorized, authenticated, target-bound backup envelope. Once activated, it performs the Boomlet role. |
 | **ST / Secure Terminal** | The air-gapped trusted display and input device for transaction-identifier confirmation, consent enrollment, and duress challenges. |
 | **WT / Watchtower** | The active coordination service for a ceremony. It verifies and relays protocol objects, obtains SAR acknowledgments, supplies a block-height view, collects progress, aggregates final fragments, and broadcasts. It does not hold a custody key. |
 | **SAR / Search and Rescue** | The setup-bound responder that processes encrypted placeholders and may initiate an external response. Its legal authority and real-world effectiveness are outside the cryptographic guarantee. |

@@ -106,17 +106,16 @@ setup_checkpoint =
 setup_checkpoint =
   tagged_sha256(
     "Boomerang/setup_phase_checkpoint",
-    canonical_encode(setup_instance_id, "backup_ready", setup_checkpoint)
+    canonical_encode(setup_instance_id, "boomlet_ready", setup_checkpoint)
   )
 ```
 
 A Boomlet signs `setup_checkpoint` only after successfully verifying its local
 prerequisite for that phase. WT and SAR receipts, and either a backup receipt
 or a signed request to skip backup, remain local evidence for signing.
-Boomlet persists `setup_checkpoint` as its local setup-completion state.
+Boomlet persists the final `setup_checkpoint` and enters `BOOMLET_READY`.
 
-Withdrawal binds the stored `setup_instance_id`; the final checkpoint is only
-a local precondition that setup completed.
+Withdrawal binds the stored `setup_instance_id` and requires `BOOMLET_READY`.
 
 ## Rationale
 
@@ -155,6 +154,5 @@ the setup nonce there is redundant.
   differ by peer.
 - **Use independent magic-value fingerprints:** rejected because they do not
   commit to phase order.
-- **Transmit the final `setup_checkpoint` during withdrawal:** rejected because the
-  setup ID supplies message binding and the checkpoint is only a local readiness
-  condition.
+- **Transmit the final `setup_checkpoint` during withdrawal:** rejected because
+  the setup ID supplies message binding and the checkpoint records setup completion.

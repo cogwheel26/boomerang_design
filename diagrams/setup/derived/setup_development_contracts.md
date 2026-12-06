@@ -31,7 +31,7 @@ apply. An invalid guard result stalls the setup attempt under SPEC Section 18.
 | `PARAMS_REVIEWED -> PARAMETERS_AGREED` | Boomlet verifies one identical signed `boomerang_params_fingerprint` from every peer. |
 | `PARAMETERS_AGREED -> WT_READY` | Boomlet verifies its local `WtSetupReceipt` and the five matching `wt_ready` checkpoint signatures. |
 | `WT_READY -> SAR_READY` | Boomlet verifies the WT wrapper, its own SAR response, and the five matching `sar_ready` checkpoint signatures. |
-| `SAR_READY -> BACKUP_READY` | Boomlet verifies `BackupDone` or a signed request to skip backup, verifies the five matching `backup_ready` checkpoint signatures, and durably stores the final checkpoint. |
+| `SAR_READY -> BOOMLET_READY` | Boomlet verifies `BackupDone` or a signed request to skip backup, verifies the five matching `boomlet_ready` checkpoint signatures, and persists the checkpoint and readiness state together. |
 
 ## Semantic objects
 
@@ -47,7 +47,7 @@ apply. An invalid guard result stalls the setup attempt under SPEC Section 18.
 | `BoomletBackupRequest` | Target Boomletwo public key and reconstructed normal public key. | Signed by the normal private key and accepted once by the active Boomlet. |
 | `BoomletBackupState` | Authorized long-lived state, including the active `setup_instance_id`; it excludes any withdrawal mystery. | Authenticated and encrypted from active Boomlet to the named Boomletwo target. |
 | `BackupDone` | Setup ID, target Boomletwo key, and source Boomlet identity. | Signed by Boomletwo after successful authenticated import. |
-| Setup checkpoint | `checkpoint(setup_instance_id, phase, previous_checkpoint)`. | Signed by every Boomlet for `wt_ready`, `sar_ready`, and `backup_ready`; every receiver requires the same value and expected signers. |
+| Setup checkpoint | `checkpoint(setup_instance_id, phase, previous_checkpoint)`. | Signed by every Boomlet for `wt_ready`, `sar_ready`, and `boomlet_ready`; every receiver requires the same value and expected signers. |
 
 ## Acceptance guards
 
@@ -78,7 +78,7 @@ apply. An invalid guard result stalls the setup attempt under SPEC Section 18.
 | `G-SAR-BINDING` | WT | Boomlet signature is valid; binding contains the active setup ID and the peer's selected `SarId`; the encrypted identifier payload is forwarded only to that identity. |
 | `G-SAR-SETUP-RESPONSE` | Niso and Boomlet | WT wrapper signature, setup ID, and status are exact; SAR response decrypts under the selected SAR channel; SAR signature, setup ID, doxing identifier, and local expected identifier all match. Boomlet revalidates independently. |
 | `G-BACKUP-REQUEST` | Boomlet | Normal-key signature verifies against stored `normal_pubkey`; request names the intended target key and same normal public key; `backup_complete` is false; source state is eligible for backup. |
-| `G-BACKUP-SKIP` | Boomlet | Signature verifies against stored `normal_pubkey` under `Boomerang/setup/backup_skip`; content equals the current setup ID; state is `SAR_READY` or `BACKUP_READY` and no backup key is retained; `backup_complete` is durable before output during setup; valid retries return the same status. |
+| `G-BACKUP-SKIP` | Boomlet | Signature verifies against stored `normal_pubkey` under `Boomerang/setup/backup_skip`; content equals the current setup ID; state is `SAR_READY` or `BOOMLET_READY` and no backup key is retained; `backup_complete` is durable before output during setup; valid retries return the same status. |
 | `G-BACKUP-PACKAGE` | Iso | Supplied milestones equal `boomerang_params`; reconstructed descriptor and output key match; active Boomlet identity occurs exactly once; SAR signature and setup ID verify; derived doxing identifier and reconstructed static ciphertext commitment match the SAR response. |
 | `G-BACKUP-DONE` | Boomlet | Boomletwo signature is valid; setup ID equals the active setup; target key equals the authorized target; source key equals the active Boomlet; imported state was acknowledged once. |
 

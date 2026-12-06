@@ -1,22 +1,27 @@
-@startuml boomletwo_activation
+@startuml boomletwo_activation_diagram
 skinparam sequenceMessageAlign left
-title Boomletwo Activation Sequence Diagram (Without States)
+title Boomletwo Activation Sequence Diagram
 
 box "User Side" #AliceBlue
 actor User order 1 #LightCyan
 participant Iso order 2 #LightBlue
+participant Boomletwo order 3 #LightGray
 participant ST order 4 #Violet
-participant Boomletwo order 4 #LightGray
 participant Niso order 5 #LightGreen
 end box
 actor Recipient order 100
 
-autonumber "<b>[00]"
+legend left
+encrypt_for_<peer> and decrypt_from_<peer> use directional CBC-CMAC channels.
+Decryption authenticates before returning content.
+endlegend
+
+autonumber 1 "<b>[00]"
 
 group Fresh offline activation
 ' Step 1
-User o-> Iso: <b>ActivationIsoInput1</b> \n magic: "boomletwo_activation_start" \n network \n mnemonic \n passphrase \n account \n key_index
-hnote over Iso #LavenderBlush: The user connects the designated Boomletwo to Iso. Iso reconstructs normal_privkey_0.
+User o-> Iso:  <b>ActivationIsoInput1 \n magic: "boomletwo_activation_start" \n network \n mnemonic \n passphrase \n account \n key_index
+hnote over Iso #LavenderBlush:  User connects the designated Boomletwo to Iso when Boomlet is unavailable. \n Iso derives normal_privkey_0 from the supplied inputs under SPEC Section 9.7.1 and uses the even-Y scalar for signing.
 
 ' Step 2
 Iso o-> Boomletwo: <b>ActivationIsoBoomletwoMessage1</b> \n magic: "boomletwo_activation_start"

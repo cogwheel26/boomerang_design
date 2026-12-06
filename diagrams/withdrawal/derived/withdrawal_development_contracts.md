@@ -91,7 +91,7 @@ and SAR receipt gates.
 
 | Guard | Owner | Acceptance conditions |
 | --- | --- | --- |
-| `G-WITHDRAWAL-PRECONDITIONS` | Niso and Boomlet | Final local setup checkpoint exists; no active withdrawal or unresolved consent rotation; current local block height reaches `milestone_block_0`; selected inputs are controlled by the Boomerang descriptor and satisfiable through the primary branch. Boomlet revalidates independently. |
+| `G-WITHDRAWAL-PRECONDITIONS` | Niso and Boomlet | Boomlet is `BOOMLET_READY`; no active withdrawal or unresolved consent rotation; current local block height reaches `milestone_block_0`; selected inputs are controlled by the Boomerang descriptor and satisfiable through the primary branch. Boomlet revalidates independently. |
 | `G-PSBT-PREVALIDATION` | Niso | Canonical PSBT, bounds, inputs, outputs, amounts, fees, sighash policy, descriptor membership, milestone eligibility, and hydratability are acceptable before invoking Boomlet. |
 | `G-PSBT-AUTHORIZATION` | Boomlet | Transaction parsing, descriptor membership, primary-path eligibility, allowed sighash, transaction identity, input authorization, and local state all pass on Boomlet. |
 | `G-TX-REVIEW-APPROVAL` | Boomlet | ST signature and identity are valid; returned review equals the exact outstanding `{tx_id, nonce}`; nonce is fresh and current; Boomlet consumes the outstanding review in `REVIEWING_TX`. |

@@ -546,9 +546,9 @@ hnote over Niso #LavenderBlush:  Niso receives {magic: "setup_user_is_informed_t
 
 ' Step 89
 Niso o-> Boomlet:  <b>SetupNisoBoomletMessage11 \n magic: "setup_boomlet_closed_finish_setup"
-hnote over Boomlet #LavenderBlush:  Boomlet receives {magic: "setup_boomlet_closed_finish_setup"} from Niso. \n It updates setup_checkpoint from setup_instance_id, phase "backup_ready", and previous setup_checkpoint and signs it with boomlet_0_identity_privkey under domain \n "Boomerang/setup/phase_checkpoint". The peer-specific BackupDone receipt is not hashed into setup_checkpoint.
-group Backup-ready checkpoint synchronization
-hnote over Boomlet #Lavender:  setup_checkpoint := tagged_sha256("Boomerang/setup_phase_checkpoint", \n canonical_encode(setup_instance_id, "backup_ready", setup_checkpoint)) \n setup_checkpoint_signed_by_boomlet_0 := sign_message(boomlet_0_identity_privkey, \n "Boomerang/setup/phase_checkpoint", setup_checkpoint)
+hnote over Boomlet #LavenderBlush:  Boomlet receives {magic: "setup_boomlet_closed_finish_setup"} from Niso. \n It updates setup_checkpoint from setup_instance_id, phase "boomlet_ready", and previous setup_checkpoint and signs it with boomlet_0_identity_privkey under domain \n "Boomerang/setup/phase_checkpoint". The peer-specific BackupDone receipt is not hashed into setup_checkpoint.
+group Final setup checkpoint synchronization
+hnote over Boomlet #Lavender:  setup_checkpoint := tagged_sha256("Boomerang/setup_phase_checkpoint", \n canonical_encode(setup_instance_id, "boomlet_ready", setup_checkpoint)) \n setup_checkpoint_signed_by_boomlet_0 := sign_message(boomlet_0_identity_privkey, \n "Boomerang/setup/phase_checkpoint", setup_checkpoint)
 
 ' Step 90 - Step 1
 Boomlet o-> Niso:  <b>SetupBoomletNisoMessage11 \n setup_checkpoint_signed_by_boomlet_0
@@ -563,14 +563,14 @@ hnote over Niso #Pink:  Assert setup_checkpoint_signed_by_boomlet_i.content == s
 
 ' Step 92 - Step 3
 Niso o-> Boomlet:  <b>SetupNisoBoomletMessage12 \n setup_checkpoint_signed_by_all_peers: Collection<setup_checkpoint_signed_by_boomlet_i>
-hnote over Boomlet #LavenderBlush:  Boomlet receives setup_checkpoint_signed_by_all_peers, a collection for \n peer indices 1 through 4, from Niso. It verifies each peer signature under domain \n "Boomerang/setup/phase_checkpoint" and requires every signed content value to equal setup_checkpoint. It \n persists setup_checkpoint as its local final setup_checkpoint and finishes setup only after all four peer \n checks succeed.
+hnote over Boomlet #LavenderBlush:  Boomlet receives setup_checkpoint_signed_by_all_peers, a collection for \n peer indices 1 through 4, from Niso. It verifies each peer signature under domain \n "Boomerang/setup/phase_checkpoint" and requires every signed content value to equal setup_checkpoint. It \n atomically persists the final setup_checkpoint and enters BOOMLET_READY after all four peer checks succeed.
 hnote over Boomlet #Pink:  Assert verify_signature(peer_ids_collection[i].boomlet_identity_pubkey, \n "Boomerang/setup/phase_checkpoint", setup_checkpoint_signed_by_boomlet_i) == True [1 <= i <= 4].
-hnote over Boomlet #Pink:  Assert setup_checkpoint_signed_by_boomlet_i.content == setup_checkpoint [1 <= i <= \n 4] \n final_setup_checkpoint := setup_checkpoint
+hnote over Boomlet #Pink:  Assert setup_checkpoint_signed_by_boomlet_i.content == setup_checkpoint [1 <= i <= 4]
 end
 
 ' Step 93
 Boomlet o-> Niso:  <b>SetupBoomletNisoMessage12 \n magic: "setup_done"
-hnote over Niso #LavenderBlush:  Niso receives {magic: "setup_done"} from Boomlet and proceeds to inform User \n that setup is finished. \n setup_instance_id is already part of the agreed setup state, and the final `setup_checkpoint` remains local to \n Boomlet.
+hnote over Niso #LavenderBlush:  Niso receives {magic: "setup_done"} from Boomlet and informs User that setup is finished.
 
 ' Step 94
 Niso o-> User:  <b>SetupNisoOutput3 \n magic: "setup_done"

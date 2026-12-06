@@ -69,9 +69,9 @@ the normal-key reconstruction inputs to Iso in step 1. `network` is one of
 `mainnet`, `testnet`, `signet` or `regtest`. The `mnemonic` is the BIP39 phrase.
 The `passphrase` is empty when the setup key uses an empty passphrase. Both
 `account` and `key_index` must be less than `2^31` and default to zero. Iso
-uses these fields locally under SPEC Section 9.7.1 and sends only `magic`
-to Boomletwo. After an interruption before authorization is accepted, the user
-starts again with the same local inputs. [SPEC normal-key derivation](../../../spec/SPEC.md#971-normal-key-derivation)
+uses the key inputs locally under SPEC Section 9.7.1. Iso sends only `magic`
+in step 2. After an interruption before authorization is accepted, the user
+starts again with the same inputs. [SPEC normal-key derivation](../../../spec/SPEC.md#971-normal-key-derivation)
 
 Sizes count the canonical payload, including type tags, lengths, counts and
 struct headers. The transport applies its own framing to these bytes. Local
@@ -103,7 +103,7 @@ at the receive boundary, then decode exactly the type for the transition.
 
 Start in `BACKUP_INACTIVE` returns the volatile `ActivationBoomletwoIsoMessage1`
 (148 bytes). Start or resume in `ACTIVATING` returns the saved
-`ActivationBoomletwoIsoMessage2` (1,096 bytes). In `ACTIVE`, either command
+`ActivationBoomletwoIsoMessage2` (1,096 bytes). In `BOOMLET_READY`, either command
 returns `ActivationBoomletwoIsoMessage3` (104 bytes).
 
 Recipients are the other peers, the paired ST, the active WT and the setup-bound
@@ -161,16 +161,17 @@ and replacement pair equal the signed fields. Both directions use fresh IVs for
 new messages and return the same saved envelope on exact retry. Iso relays the
 packets by value. [SPEC channel and envelope rules](../../../spec/SPEC.md#94-ecdh-and-key-derivation)
 
-Boomletwo reserves durable storage and uses the imported Boomlet key to sign
-the inner message after verifying Iso's signature against the outstanding
-request on the current connection. Entering `ACTIVATING` atomically saves the
-request, inner signed message, accepted normal-key signature and exact ST
-query packet. Boomletwo accepts the paired ST signature, a true confirmation,
-the saved nonce, the digest of the exact saved query packet and a valid
-five-index response before committing `ACTIVE`. It resolves the indices against
-the saved permutation and updates `under_duress` using OR. ST refusal stays
-local to ST. Both consent outcomes use the same messages, lengths and status
-values.
+Boomletwo verifies Iso's signature against the outstanding request on the
+current connection before it reserves durable storage and uses the imported
+Boomlet key to sign the inner message. Entering `ACTIVATING` atomically saves
+the request, inner signed message, accepted normal-key signature and exact ST
+query packet. Boomletwo accepts the paired ST signature, a true
+confirmation, the saved nonce, the digest of the exact saved query packet and a
+valid five-index response before committing `BOOMLET_READY`. It resolves the
+indices against the saved permutation and updates `under_duress` using OR. ST refusal stays
+local to ST. Boomletwo remains `ACTIVATING` and returns the exact saved query on
+resumption. Both valid consent outcomes use the same messages, lengths and
+status values.
 
 ## Durable state and retries
 
@@ -179,14 +180,15 @@ values.
   that connection returns the same request. Closing the connection or resetting
   Boomletwo discards the request. Begin a new start to get a new nonce. Resume
   before normal-key acceptance returns `INVALID_STATE`.
-- Start, resume or exact retry of the accepted Iso signature in `ACTIVATING`
-  returns the saved ST query packet. A different authorization leaves the
-  saved attempt pending. Start or resume in `ACTIVE` returns the committed
-  local status. Iso maintains volatile working state while powered on.
-- Final activation commits the exact ST response consumption, certificate,
-  duress flag, pending ordinary placeholder gate and successful local status
-  before returning that status. Exact retries return the saved next output.
-  Niso's certificate read returns the saved public certificate in `ACTIVE`.
+- Start, resume or exact retry of the accepted step 4 input in `ACTIVATING`
+  returns the saved ST query packet. A different input leaves the saved attempt
+  pending. Start or resume in `BOOMLET_READY` returns the committed local status.
+  Iso maintains volatile working state while powered on.
+- Final activation commits `BOOMLET_READY`, exact ST response consumption,
+  certificate, duress flag, pending ordinary placeholder gate and successful
+  local status before returning that status.
+  Exact retries return the saved next output.
+  Niso's certificate read returns the saved public certificate in `BOOMLET_READY`.
 - ST keeps one outstanding display state for its enrolled setup and the exact
   query digest. It retains the display maps for an outstanding query and the
   exact response envelope once produced. Exact retries return the saved

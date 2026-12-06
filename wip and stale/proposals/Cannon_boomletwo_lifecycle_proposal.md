@@ -30,9 +30,8 @@ separate from the activation duress check.
 
 ## Proposed lifecycle
 
-Use `EMPTY`, `BACKUP_INACTIVE`, `ACTIVATING`, and `ACTIVE` as candidate
-Boomletwo states, separate from withdrawal phases. Each recipient retains a
-durable accepted identity for each setup peer and the certificate that changed it.
+Boomletwo moves through `EMPTY`, `BACKUP_INACTIVE`, `ACTIVATING`, and
+`BOOMLET_READY`. It performs the Boomlet role in `BOOMLET_READY`.
 
 ### Import
 
@@ -95,8 +94,7 @@ reconstructed normal key. Boomletwo verifies the signature against
 `0x02 || normal_pubkey_0`, the compressed encoding of its stored x-only key.
 
 1. The user connects the designated Boomletwo to Iso and requests activation.
-   The user supplies the network, mnemonic, passphrase, account and key index
-   for normal-key reconstruction. Iso reconstructs `normal_privkey_0`.
+   The user supplies the inputs for Iso to reconstruct `normal_privkey_0`.
 2. Iso sends only the activation command to Boomletwo.
 3. Boomletwo checks that it is `BACKUP_INACTIVE`. It returns a signing request
    containing the setup ID, both identity public keys and a fresh `bytes32`

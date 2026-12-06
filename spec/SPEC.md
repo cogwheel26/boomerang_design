@@ -98,8 +98,8 @@ Boomerang does not:
 - `User`: the human operator for one peer.
 - `Iso`: the peer's isolated offline environment.
 - `Niso`: the peer's online coordination environment.
-- `Boomlet`: the active secure element.
-- `Boomletwo`: the inactive backup secure element.
+- `Boomlet`: the active secure element, including Boomletwo after activation.
+- `Boomletwo`: the backup secure element.
 - `ST`: the air-gapped Secure Terminal used for trusted display and user input.
 - `WT`: the active Watchtower coordinating setup and withdrawal.
 - `SAR`: the Search and Rescue service selected by a peer.
@@ -1244,7 +1244,7 @@ EMPTY
   -> PARAMETERS_AGREED
   -> WT_READY
   -> SAR_READY
-  -> BACKUP_READY
+  -> BOOMLET_READY
 ```
 
 On a verification failure, Boomlet returns the relevant Section 18 failure class
@@ -1262,7 +1262,7 @@ Transition prerequisites:
 | `PARAMS_REVIEWED -> PARAMETERS_AGREED` | All peers sign identical `boomerang_params_fingerprint` |
 | `PARAMETERS_AGREED -> WT_READY` | Valid local `WtSetupReceipt` |
 | `WT_READY -> SAR_READY` | Valid local WT wrapper and SAR response |
-| `SAR_READY -> BACKUP_READY` | Valid local `BackupDone` or signed request to skip backup, and equal peer `setup_checkpoint` signatures |
+| `SAR_READY -> BOOMLET_READY` | Valid local `BackupDone` or signed request to skip backup, and matching final `setup_checkpoint` signatures from all five setup peers |
 
 ## 13. Setup protocol
 
@@ -1708,7 +1708,7 @@ BoomletBackupRequest {
 9. Iso transfers the encrypted state and active Boomlet identity to Boomletwo.
    The one-time backup bootstrap context is defined in Section 9.6.
 10. Boomletwo decrypts, verifies the embedded setup ID, imports the state, and signs `BackupDone`.
-11. Boomlet verifies `BackupDone`, marks backup complete, and rejects another backup request for the same active state.
+11. Boomlet verifies `BackupDone`, marks backup complete, and rejects another backup request for that setup.
 12. Boomlet computes and signs:
 
 ```text
@@ -1717,7 +1717,7 @@ setup_checkpoint :=
     "Boomerang/setup_phase_checkpoint",
     canonical_encode(
       setup_instance_id,
-      "backup_ready",
+      "boomlet_ready",
       setup_checkpoint
     )
   )
@@ -1737,7 +1737,8 @@ Setup is complete only if:
 - local WT and SAR receipts verified;
 - Boomletwo import and `BackupDone` verified, or a signed request to skip backup verified;
 - every peer verified the final `setup_checkpoint` signatures;
-- Boomlet persisted `boomerang_params` and the final `setup_checkpoint`.
+- Boomlet persisted `boomerang_params` and the final `setup_checkpoint` and
+  entered `BOOMLET_READY`.
 
 ## 14. Withdrawal state machine
 
@@ -1793,7 +1794,7 @@ Withdrawal diagrams and implementation notes use the following domains:
 
 Withdrawal MAY begin only if:
 
-- Boomlet has a locally stored final `setup_checkpoint`;
+- Boomlet is `BOOMLET_READY`;
 - selected inputs are controlled by the Boomerang descriptor;
 - current block height is at least `milestone_block_0`;
 - the unsigned transaction is satisfiable under the 5-of-5 Boomerang branch;
@@ -2431,7 +2432,7 @@ User sends `consent_rotation_start` to Niso, which invokes the local
 and any Boomletwo set up under Section 13.10. Boomlet responds with an encrypted
 `ConsentRotationChallenge` when the rotation begins. Signed ST approval
 authorizes consent maintenance. Boomlet omits backup synchronization and paired
-reset when no Boomletwo identity key is stored.
+reset when it has no designated inactive backup.
 
 `rotation_state` contains ST approval, stage, query, latest accepted
 answer digest and successors, outcome, exact device packet if any, and final ST reply.
@@ -2660,8 +2661,9 @@ The protocol uses the narrowest replay mechanism appropriate to each scope:
 - SAR placeholder replay memory;
 - strict actor state transitions.
 
-Peers MUST verify their local WT, SAR, and backup receipts before signing the
-corresponding `setup_checkpoint`.
+Peers MUST verify their local WT and SAR receipts before signing the
+corresponding `setup_checkpoint`. The final checkpoint requires a verified
+`BackupDone` or signed backup skip request.
 
 ## 18. Failure and recovery behavior
 
@@ -2928,7 +2930,7 @@ streaming parsers and MUST reject over-limit objects before allocation.
   values for the timing and freshness parameters in Section 6.
 - Numeric canonical size and nesting limits under Section 8.3.
 - Reorg and divergent-chain-view recovery rules.
-- Boomletwo activation, deactivation, revocation, and single-active-device rules.
+- Boomletwo activation.
 
 ## 23. Normative references
 

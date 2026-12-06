@@ -462,7 +462,7 @@ EMPTY
   -> PARAMETERS_AGREED
   -> WT_READY
   -> SAR_READY
-  -> BACKUP_READY
+  -> BOOMLET_READY
 ```
 
 Replay and identity bindings connect the phases
@@ -477,7 +477,7 @@ preference order, milestones, or protocol version also change the identifier.
 The user approves a nonce-bound commitment to that exact instance on ST before
 agreement proceeds, and every later phase extends a chained `setup_checkpoint`
 whose phase labels (`parameters_agreed`, `wt_ready`, `sar_ready`,
-`backup_ready`) must verify identically across all five peers. Peer-local
+`boomlet_ready`) must verify identically across all five peers. Peer-local
 receipts authorize each peer's checkpoint signatures.
 
 Consent enrollment happens on ST before the Boomlet ever moves to the
@@ -504,8 +504,7 @@ Boomlet private key material never becomes plaintext host data. The one
 permitted export is the setup-time authenticated backup state encrypted to the
 authorized Boomletwo identity, requested under a normal-key-signed
 authorization and confirmed by a signed `BackupDone`
-([SPEC §13.10](spec/SPEC.md)). Activation, revocation, and proof that only one
-of Boomlet and Boomletwo is active remain unresolved.
+([SPEC §13.10](spec/SPEC.md)).
 
 The setup subsystem contains the complete 94-step message-level procedure, its
 operation-notation table, and the full sequence diagram in
@@ -1058,10 +1057,9 @@ depends on correct random generation across Boomlet, ST, WT, SAR, and supporting
 hardware, as well as acceptable secure-element supply chain, firmware,
 side-channel, fault-injection, lifecycle, performance, and endurance
 properties. Java Card compatibility is not evidence that those requirements
-are met. Boomletwo activation and anti-clone rules remain undefined; losing both
-devices leaves only later fallback, while concurrent active devices can break
-the intended authority model. The model assumes losing both devices is rare
-enough that fallback-only recovery remains acceptable.
+are met. Boomletwo activation remains open. Losing
+both devices leaves only later fallback. The model assumes losing both devices
+is rare enough that fallback-only recovery remains acceptable.
 
 **Endpoints and handling.** A compromised ST can misdisplay a transaction or
 alter duress input. Phone compromise can make registered or dynamic rescue data
@@ -1127,8 +1125,7 @@ therefore leaves the documented stall or fallback behavior. Adding recovery
 procedures requires a separate security review.
 
 1. Switching from an unresponsive WT to a new one.
-2. Activating the Boomletwo backup, with revocation and proof that only one
-   of Boomlet and Boomletwo is ever active.
+2. Activating the Boomletwo backup.
 3. Replacing a Niso.
 4. Replacing an ST.
 5. Handling prolonged unavailability of a setup-bound SAR.
