@@ -319,7 +319,7 @@ types in [SPEC Section 10](../spec/SPEC.md#10-protocol-objects).
 
 | Namespace | Selector | Operation |
 | --- | --- | --- |
-| Local | 41 | `BEGIN_ROTATION()` |
+| Local | 41 | `consent_rotation_start` |
 | Local | 45 | `RESUME()` |
 | ST | 23 | `current_set_challenge` |
 | ST | 24 | `current_set_answer` |

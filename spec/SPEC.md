@@ -1665,14 +1665,17 @@ setup_checkpoint :=
 
 ### 13.10 Boomletwo backup
 
-User MAY skip backup through Iso at `SAR_READY`, before Boomlet accepts a
-backup request. Iso signs the `setup_instance_id` supplied by Boomlet with
-`normal_privkey` under `"Boomerang/setup/backup_skip"` as `SignedMessage<bytes32>`.
-Boomlet verifies the signature against stored `normal_pubkey` and requires
-content equal to the current setup ID and no retained backup key. It durably
-sets `backup_complete` to true, then returns `magic: "setup_boomlet_backup_done"`.
-Valid retries return the same status; `backup_complete` blocks backup requests.
-Continue at step 12 after a skip; otherwise perform steps 1–11:
+User MAY skip backup through Iso at `SAR_READY` before Boomlet accepts a backup
+request. On `skip_backup`, Iso sends only
+`magic: "request_setup_instance_id_for_backup_skip"` to Boomlet, which returns its
+current `setup_instance_id`. Iso signs it with `normal_privkey` under
+`"Boomerang/setup/backup_skip"` as `SignedMessage<bytes32>`.
+
+Boomlet verifies the signature against its stored `normal_pubkey`, checks the
+current setup ID and requires an empty backup key slot. It durably sets
+`backup_complete` to true, blocking backup requests, then returns
+`magic: "setup_boomlet_backup_done"`. Valid retries return the same status.
+
 
 1. Iso installs Boomletwo, which generates an identity keypair.
 2. User gives Iso `milestone_block_collection`, `network`, `mnemonic`, `passphrase`, `static_doxing_data`, and `doxing_password` for backup authorization and `SarSetupResponse` verification.
@@ -2427,22 +2430,25 @@ envelope MUST be rejected.
 
 ### 16.7 Consent rotation
 
-User sends `consent_rotation_start` to Niso, which invokes the local
-`BEGIN_ROTATION()` command on Boomlet and relays messages between Boomlet, ST,
-and any Boomletwo set up under Section 13.10. Boomlet responds with an encrypted
+User sends `{magic: "consent_rotation_start"}` to Niso, which forwards it to
+Boomlet as a local request. Niso relays messages between Boomlet, ST, and any
+Boomletwo set up under Section 13.10. Boomlet responds with an encrypted
 `ConsentRotationChallenge` when the rotation begins. Signed ST approval
 authorizes consent maintenance. Boomlet omits backup synchronization and paired
 reset when it has no designated inactive backup.
 
-`rotation_state` contains ST approval, stage, query, latest accepted
-answer digest and successors, outcome, exact device packet if any, and final ST reply.
-Stages are `new_set_input`, `waiting_receipt`, and `complete`. Boomlet retains
-the completed record until it records the next ST approval or completes
-withdrawal cleanup after final SAR delivery. It stores the paused iteration,
-outstanding SAR deliveries, and resumption gate. Boomletwo retains its accepted
-message and receipt. Both devices keep reset receipts separately and reserve
-bounded space for one attempt, its recovery caches, and reset. ST records its
-approved request and frozen answers before output.
+Boomlet keeps one `pending_rotation`. It holds the volatile challenge until
+Boomlet records ST approval. It then holds the approval, latest accepted answer
+digest and cached successors, and either the exact encrypted `new_set_query` or
+the exact encrypted `backup_packet` and outcome. On completion, Boomlet clears
+`pending_rotation` and separately caches the rotation ID, outcome, accepted
+message digests, any backup receipt, and exact recovery replies. It retains that
+cache until the next recorded ST approval or withdrawal cleanup after final SAR
+delivery. Boomlet stores the paused iteration, outstanding SAR deliveries, and
+resumption gate separately from `pending_rotation`.
+Boomletwo retains its accepted message and receipt. Both devices keep reset
+receipts separately and reserve bounded space for one attempt, its recovery
+caches, and reset. ST records its approved request and frozen answers before output.
 
 Devices MUST commit each recorded transition and its exact recovery outputs
 atomically and durably before output.
@@ -2456,9 +2462,10 @@ the copied source identity key to SAR verification; it MUST NOT expose arbitrary
 source-key signing or encryption. These roles and imported consent state survive
 restart.
 
-1. Boomlet accepts `BEGIN_ROTATION()` only as the active source in IDLE or DIGGING,
-   with available ST, no incomplete attempt, and `consent_counter < 2^64 - 2`.
-   Any Boomletwo backup must be inactive and bound to the current setup.
+1. On `consent_rotation_start` from Niso, Boomlet returns the outstanding
+   challenge if it is waiting for ST approval. Boomlet accepts a new start
+   only as the active source in IDLE or DIGGING, with a paired ST, an empty
+   `pending_rotation`, and `consent_counter < 2^64 - 2`.
    Boomlet starts immediately in IDLE. In DIGGING, it finishes and sends any
    ping already under construction, then starts rotation at the beginning of
    the next iteration before input and ping construction, including while
@@ -2475,8 +2482,9 @@ restart.
    and five distinct in-range indices. It compares all five resolved countries
    with `duress_consent_set`, updates `under_duress` under Section 16.2, and
    constructs the new-set query using `rotation_id` and a fresh permutation.
-   It records ST approval, `under_duress`, consumed answer digest,
-   the exact encrypted query, and `new_set_input` before output.
+   It saves `under_duress` and replaces the pending challenge with the ST
+   approval, consumed answer digest, and exact encrypted `new_set_query`
+   before output.
    Boomlet preserves pending state on invalid input and leaves `consent_counter`
    unchanged during input.
 4. Boomlet sends the saved query. ST authenticates it for the approved attempt
@@ -2485,12 +2493,12 @@ restart.
    On mismatch, ST immediately repeats confirmation using its retained map.
    Both entries remain on ST. After a match, ST records and freezes one indexed
    answer with the same nonce against the original permutation before output.
-   Selection and confirmation do not classify duress. Boomlet verifies stage,
-   nonce, and indices.
+   Selection and confirmation do not classify duress. Boomlet requires the
+   pending `new_set_query` and verifies the nonce and indices.
 5. Boomlet installs the chosen set, increments `consent_counter`, and
    saves the flag, outcome, and latest answer digest, erasing the predecessor
-   set and query. With a backup, it also saves the exact signed encrypted
-   `consent_set` packet and `waiting_receipt`.
+   set and query. With a backup, it saves the exact signed encrypted
+   `consent_set` packet as `pending_rotation.backup_packet`.
    Boomlet increments `consent_counter` even when the set is unchanged.
 6. If a backup exists, Boomletwo verifies both signatures, fixed pair, inactive
    role, equality of the approved and local `consent_counter`, valid set,
@@ -2499,9 +2507,10 @@ restart.
    and saves the exact request and digest receipt before output, erasing the old
    set and remaining inactive.
 7. With a backup, Boomlet accepts only its paired backup's receipt for the exact
-   saved envelope while `waiting_receipt`. It saves any receipt, `complete`,
-   any SAR resumption gate, and the encrypted ST `completed` or `cancelled` reply before
-   output. Without a backup, save completion atomically with step 5.
+   pending `backup_packet`. To complete the rotation, Boomlet atomically clears
+   `pending_rotation`, caches the outcome, any verified receipt and the exact
+   encrypted ST `completed` or `cancelled` reply, and saves any SAR resumption
+   gate before output. Without a backup, it does this in the same write as step 5.
    ST verifies the operation and approved `rotation_id`. While paused,
    Boomlet produces no new withdrawal input, progress, signing output, or
    fragment export, but continues outstanding SAR delivery.
@@ -2523,13 +2532,16 @@ status. This includes identical sets and cancellation after Boomlet records ST
 approval, even if selection was skipped. Ordinary withdrawal queries hide the
 counter.
 
-ST cancels with an authenticated `MessageWithNonce<u8>` containing zero and
-nonce `rotation_id`. Boomlet verifies the outstanding query or input stage and
+Under Section 18.6, the user MAY cancel through ST until Boomlet durably
+commits the rotation outcome. That commit includes the exact `consent_set`
+packet with a backup, or completion without one.
+
+ST sends an authenticated `MessageWithNonce<u8>` with content zero and nonce
+`rotation_id`. Boomlet checks the pending challenge or `new_set_query` and
 serializes cancellation against answer acceptance and packet creation.
-Before Boomlet records ST approval, Boomlet discards only the volatile query and
-releases the pause. Afterward, Boomlet follows steps 5–7 with the unchanged set,
-stored `under_duress`, and cancelled outcome. A saved device packet fixes the
-outcome.
+Before recording ST approval, Boomlet discards only the volatile query and
+releases the pause. After approval, it follows steps 5–7 with the unchanged
+set, stored `under_duress` and cancelled outcome.
 
 At withdrawal end, Boomlet freezes country input and saves a fresh final ping
 and its expected placeholder before sending the ping. It requires the exact
@@ -2547,11 +2559,11 @@ and `last_seen_block` from the latest accepted Niso block height.
 If `DIGGING` was entered, the final ping uses the next sequence number and the
 current `reached_mystery_flag`.
 
-If no `rotation_state` exists, Boomlet clears `under_duress` and finishes cleanup
-after final SAR delivery. Otherwise, it requires stage `complete`.
-With a backup, it initiates paired reset by saving the ended withdrawal,
-verified final SAR receipt, and exact signed `ConsentReset` with the current
-`consent_counter`.
+After final SAR delivery, Boomlet requires an empty `pending_rotation` to finish
+cleanup. If it has no cached completion, it clears `under_duress` and finishes
+cleanup. If it has a cached completion and a backup, it initiates paired reset
+by saving the ended withdrawal, verified final SAR receipt, and exact signed
+`ConsentReset` with the current `consent_counter`.
 
 Boomletwo verifies Boomlet's signature, its inactive role, the current
 `consent_counter` with room to increment, and the saved consent-set receipt.
@@ -2564,7 +2576,7 @@ reset acknowledgment before output.
 
 With a backup, Boomlet verifies the acknowledgment's digest against its pending
 reset and requires `consent_counter` to be unchanged. In either case, it clears
-`under_duress` and `rotation_state`, increments `consent_counter`, and finishes
+`under_duress` and the completion cache, increments `consent_counter`, and finishes
 cleanup.
 
 Boomlet and Boomletwo return the cached successor for an exact retransmission
@@ -2572,12 +2584,12 @@ of an accepted message before checks for a new transition, without repeating
 classification, installation, or counter advancement. The local command
 `RESUME()` returns the retained successor or backup receipt as exact stored
 bytes. Older or conflicting input cannot replace an attempt or change
-`under_duress` after reset. Before recording ST approval, Boomlet keeps one
-immutable volatile query and returns it on repetition. If Boomlet loses the
-query, it releases the pause and requires a fresh nonce. Boomlet discards queries
-on setup or pairing changes. After recording ST approval, Boomlet retries the exact pending
-`consent_set` packet, resumption ping, or reset under Section 18.3. Devices
-preserve recorded state on timeout, invalid input, or unavailable storage.
+`under_duress` after reset. If Boomlet loses the volatile challenge before ST
+approval, it releases the pause and requires a fresh nonce. Boomlet discards
+queries on setup or pairing changes. After recording ST approval, Boomlet
+retries the exact pending `consent_set` packet, resumption ping, or reset under
+Section 18.3. Devices preserve recorded state on timeout, invalid input, or
+unavailable storage.
 
 ST requires authenticated status and the same query for recovery. On repeated
 queries, it keeps its local input and display maps or returns the frozen answer.
@@ -2587,16 +2599,18 @@ recorded outcome before another rotation. Status alone cannot exclude an answer
 in transit.
 
 For `ui_status`, ST sends `MessageWithNonce<bytes32>` containing the approved
-rotation ID and a fresh status nonce. Boomlet requires a matching `rotation_state`
-and echoes that nonce in `MessageWithNonce<RotationStatus>`. Status codes are
-0 WAITING, 2 NEW_SET_INPUT, 4 ROTATED and 5 CANCELLED; 1 and 3 are reserved.
-Only NEW_SET_INPUT carries the current permutation; other codes carry an
-undisplayed identity permutation. Status follows the saved stage and any required
-backup receipt and grants no input or resumption authority.
-Without a matching attempt, recovery requires a fresh `BEGIN_ROTATION()`;
-Boomlet still rejects unresolved work. Silence cannot establish whether Boomlet
-recorded ST approval. Boomlet caches one exact status reply with its nonce,
-returning that reply for the same nonce and replacing it for another nonce.
+rotation ID and a fresh status nonce. Boomlet matches the rotation ID against
+the ST approval in `pending_rotation` or the completion cache and echoes the
+status nonce in `MessageWithNonce<RotationStatus>`. A pending backup packet
+yields 0 WAITING, a pending new-set query yields 2 NEW_SET_INPUT, and a cached
+outcome yields 4 ROTATED or 5 CANCELLED. Codes 1 and 3 are reserved. Only
+NEW_SET_INPUT carries the current permutation; other codes carry an undisplayed
+identity permutation. Status grants no input or resumption authority.
+Without a matching attempt, User sends a fresh `consent_rotation_start` request
+through Niso. Boomlet still rejects unresolved work. Silence cannot establish
+whether Boomlet recorded ST approval. Boomlet caches one exact status reply with
+its nonce, returning that reply for the same nonce and replacing it for another
+nonce.
 ST retains one outstanding
 request, retries its exact envelope, and accepts only a reply with the matching
 nonce; after state loss, it uses a fresh request. Replayed older requests can
@@ -2626,25 +2640,24 @@ Device contexts include `setup_instance_id`; ST contexts omit a scope ID.
 Reusing `rotation_id` across phases requires distinct operation contexts and
 one immutable query per phase.
 
-The following table shows canonical payloads before encryption in the
-directional CBC-CMAC channel envelopes defined in Section 9. Both `completed`
-and `cancelled` carry `rotation_id`.
+Niso relays the directional CBC-CMAC envelopes (Section 9). The table gives
+their canonical plaintext payloads. `completed` and `cancelled` carry `rotation_id`.
 
-| Message | Payload |
-| --- | --- |
-| `current_set_challenge` | `ConsentRotationChallenge` |
-| `current_set_answer` | `ConsentRotationAnswer` |
-| `new_set_query` | `MessageWithNonce<DuressCheckSpace>` |
-| `new_set_answer` | `MessageWithNonce<DuressSignalIndex>` |
-| `cancel` | `MessageWithNonce<u8>` |
-| `completed` | `bytes32` |
-| `ui_status` | `MessageWithNonce<bytes32>` |
-| `ui_status_response` | `MessageWithNonce<RotationStatus>` |
-| `cancelled` | `bytes32` |
-| `consent_set` | `SignedMessage<ConsentSetChange>` |
-| `consent_set_received` | `SignedMessage<bytes32>` |
-| `reset` | `SignedMessage<ConsentReset>` |
-| `reset_ack` | `SignedMessage<bytes32>` |
+| Operation | Sender | Receiver | Payload |
+| --- | --- | --- | --- |
+| `current_set_challenge` | Boomlet | ST | `ConsentRotationChallenge` |
+| `current_set_answer` | ST | Boomlet | `ConsentRotationAnswer` |
+| `new_set_query` | Boomlet | ST | `MessageWithNonce<DuressCheckSpace>` |
+| `new_set_answer` | ST | Boomlet | `MessageWithNonce<DuressSignalIndex>` |
+| `cancel` | ST | Boomlet | `MessageWithNonce<u8>` |
+| `completed` | Boomlet | ST | `bytes32` |
+| `ui_status` | ST | Boomlet | `MessageWithNonce<bytes32>` |
+| `ui_status_response` | Boomlet | ST | `MessageWithNonce<RotationStatus>` |
+| `cancelled` | Boomlet | ST | `bytes32` |
+| `consent_set` | Boomlet | Boomletwo | `SignedMessage<ConsentSetChange>` |
+| `consent_set_received` | Boomletwo | Boomlet | `SignedMessage<bytes32>` |
+| `reset` | Boomlet | Boomletwo | `SignedMessage<ConsentReset>` |
+| `reset_ack` | Boomletwo | Boomlet | `SignedMessage<bytes32>` |
 
 ## 17. Replay resistance and binding
 
@@ -2755,10 +2768,27 @@ implementations MUST NOT substitute another SAR within the existing setup.
 
 ### 18.5 Boomletwo
 
-Backup import is defined, but activation, revocation, and prevention of concurrent active devices are not.
+On committing activation, Boomletwo MUST enter `BOOMLET_READY` and use the
+`"boomlet"` channel role.
 
-A recovery procedure MUST guarantee a single active signing authority when
-activating Boomletwo.
+Each recipient MUST authenticate new actions only with the accepted identity
+key for the peer position. It MUST replace that key independently and durably
+when installing a verified replacement certificate.
+
+Identity replacement preserves `setup_instance_id`, setup records, peer order,
+the descriptor and MuSig2 shares. During recovery, participants MUST verify
+historical objects under their original keys and contexts and preserve the exact
+approval set bound by `approved_withdrawal_id`. The original Boomlet can still
+sign offline with Iso given the required withdrawal evidence.
+
+### 18.6 Cancellation of optional procedures
+
+Each optional procedure specifies its commitment point and any required
+cleanup. User MAY cancel before that point.
+
+On cancellation, participants MUST discard uncommitted changes, preserve
+committed changes and outstanding obligations, and complete that cleanup.
+They MAY resume a paused operation only after meeting its resumption requirements.
 
 ## 19. Security considerations
 
@@ -2916,8 +2946,8 @@ A conforming implementation MUST provide tests for:
 - duress placeholder context binding, including rejection across a different
   `approved_withdrawal_id` or setup session and acceptance of the canonical
   context defined in Section 16.3;
-- consent rotation and recovery under Section 16.7, including paired reset
-  and safe and duress flow equivalence.
+- consent rotation, cancellation and recovery under Sections 16.7 and 18.6,
+  including paired reset and safe and duress flow equivalence.
 
 Protocol vectors MUST include exact, complete canonical encodings, normal-key
 derivation inputs and outputs, keys, IVs, ciphertexts, tags, signatures,

@@ -17,12 +17,18 @@ Logical authenticated paths may be relayed by Nisos.
 Each of the other four peers performs its own review and local service checks.
 endlegend
 
+note over B,P #LavenderBlush
+  Every backed peer commits each accepted transition and exact output
+  to its designated Boomletwo before acceptance or output.
+  The common round scope permits ABORT despite conflicting first intents.
+end note
+
 group Review and freeze
   N -> B: Propose a different setup-roster candidate
   B -> B: Finish required challenge and resolve live signing nonce
   B -> B: Finish or cancel pending rotation; finish any paired reset
   B -> B: Reserve storage and bounded trusted recovery allowance
-  B -> B: Build manifest, exact obligation and resume-package commitment
+  B -> B: Derive setup, predecessor and protected-round switch ID\nBuild manifest, exact obligation and resume commitment
   B -> ST: Authenticated nonce-bound review commitment
   ST -> U: Display setup, scope, both WTs, recovery policy,\nand exact abandonment scope when applicable
   U -> ST: Approve
@@ -32,7 +38,7 @@ group Review and freeze
   B -> P: Signed intent, manifest and committed package evidence
   P -> B: Four signed intents and committed evidence
   B -> B: Verify all five, own exact intent and compatible scope
-  B -> B: Derive common wt_switch_id and recovery mode
+  B -> B: Bind exact intent_digest and derive recovery mode
 end
 
 group Candidate preparation
@@ -57,19 +63,19 @@ group Candidate preparation
     B -> B: Verify exact acknowledgment and durably discharge own duty
   end
   B -> B: Require discharged duty or frozen NO_PLACEHOLDER
-  note over B,S
-    Final-cleanup pings may precede DIGGING and receive only a SAR receipt.
+  note over B,S #LavenderBlush
+    Activation and final-cleanup pings may precede DIGGING and receive only a SAR receipt.
     Duplicate acknowledgment changes no phase, block height or counter.
     Missing gate evidence, bytes or acknowledgment blocks PREPARE.
   end note
-  note over P,C
+  note over P,C #LavenderBlush
     The other four peers independently finish their local prerequisites.
     Candidate retains the five committed reconstruction packages.
   end note
   C -> B: Signed deterministic ready commitment
   C -> P: Same signed readiness content
-  B -> B: Verify readiness binds mode, exact closure scope and obligation vector
-  B -> B: Derive single activation digest
+  B -> B: Verify readiness binds the intent digest, mode,\nexact closure scope and obligation vector
+  B -> B: Derive the activation digest for this exact readiness
 end
 
 group Ballot zero
@@ -89,9 +95,9 @@ group Ballot zero
   C -> C: Begin coordination under the certified head
 end
 
-note over B,C
+note over B,C #LavenderBlush
   Continue the retained phase only after local certificate installation.
-  A timeout or cancellation enters 07_decision_recovery.puml.
+  A timeout or cancellation enters 07_decision_recovery_diagram.puml.
   Ordinary withdrawal state remains frozen until a final decision.
 end note
 @enduml

@@ -8,14 +8,15 @@ participant "Boomlet A" as A
 participant "Other four Boomlets" as P
 participant "Candidate WT" as C
 
-note over A,P
-  The five reviewed intents identify one frozen switch.
+note over A,P #LavenderBlush
+  Setup, predecessor head and protected round identify one switch.
+  Conflicting intent collections still share this scope.
   A may have emitted PREPARE or COMMIT.
   Trusted bounded admission permits recovery after timeout or cancellation.
 end note
 
 alt A complete final decision certificate is available
-  P -> A: Five matching COMMIT signatures and decision evidence
+  P -> A: Five matching COMMIT signatures and value-specific evidence
   A -> A: Verify and learn completed decision, even below current promise
   A -> P: Relay final certificate for convergence
 else No final certificate is available
@@ -26,7 +27,7 @@ else No final certificate is available
   P -> A: Four RECOVER reports with prepared certificates or NONE
   A -> A: Verify all five reports, certificates, scope and own exact report
   P -> P: Each independently verifies the five-report collection\nand its own exact stored report
-  note over A,P
+  note over A,P #LavenderBlush
     A higher promise forbids creating lower-ballot votes.
     Reports are immutable; delayed prepared proofs cannot reopen old ballots.
   end note
@@ -52,7 +53,7 @@ else No final certificate is available
 end
 
 alt Final value is ABORT
-  A -> A: Persist tombstone; unlock only the matching predecessor operation
+  A -> A: Persist ABORT and advance the round exactly once\nUnlock only the matching predecessor operation
   P -> P: Preserve local ceremony and all outstanding obligations
 else Final value is ACTIVATE
   A -> A: Install certified candidate head from retained evidence
@@ -66,7 +67,7 @@ else Final value is ACTIVATE
   end
 end
 
-note over A,C
+note over A,C #LavenderBlush
   Recovery requires five cooperating peers and retained evidence.
   Prepared activation proves every honest signer discharged its frozen duty.
   Finishing the decision requires no new candidate or SAR response.

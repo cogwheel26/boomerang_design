@@ -14,7 +14,7 @@ participant "Isos and optional Boomletwos" as Backup
 
 legend left
 Grouped lifelines represent five independent peers.
-Green notes identify setup additions for WT failover.
+Notes identify setup additions for WT failover.
 endlegend
 
 group Roster and parameter agreement
@@ -29,7 +29,7 @@ group Roster and parameter agreement
   B -> N: Signed parameter fingerprint
   N -> B: Five matching parameter signatures
   B -> B: Complete PARAMETERS_AGREED
-  note over ST,B #E8F5E9
+  note over ST,B #LavenderBlush
     One to five distinct WT keys and identities.
     Preserve the reviewed order and full addresses.
     The setup ID commits the roster.
@@ -48,7 +48,7 @@ group Initial WT authority
   B -> N: Signed WT-ready checkpoint
   N -> B: Five matching checkpoint signatures
   B -> B: Complete WT_READY
-  note over B,W #E8F5E9
+  note over B,W #LavenderBlush
     Enroll the first roster WT for setup.
     Dormant registration is optional.
     State-advancing WT traffic authenticates the active head.
@@ -68,24 +68,26 @@ group SAR finalization and backup
     ref over B,Backup
       SPEC Section 13.10 Boomletwo backup.
       Normal-key-signed request, target-bound encrypted state,
-      Iso descriptor and SAR checks, verified BackupDone.
+      Iso descriptor and SAR checks, complete initial security image,\n      saved import receipt and verified BackupDone.
     end ref
   else This peer skips backup
     Backup -> B: Iso signs current setup ID with normal key
     B -> B: Verify signature, setup ID and absent Boomletwo key
     B -> Backup: setup_boomlet_backup_done
   end
-  B -> N: Signed backup-ready checkpoint after local completion
+  B -> N: Signed final setup checkpoint after local completion
   N -> B: Five matching checkpoint signatures
-  B -> B: Complete BACKUP_READY
-  note over B,Backup #E8F5E9
+  B -> B: Complete BOOMLET_READY
+  note over B,Backup #LavenderBlush
     Backup choices may differ across peers.
-    Any designated backup remains offline and inactive.
-    Recovery checkpoint candidates bind only that target.
-    Activation uses an independent ST duress check, exact SAR receipt
-    and a replacement certificate signed with both stored identity keys.
+    Any designated backup remains STANDBY and records every accepted transition.
+    The source needs its exact journal receipt before releasing output.
+    Activation saves an independent ST duress result and issues
+    a replacement certificate signed with both stored identity keys.
     Recipients durably select Boomletwo's key for future peer actions.
-    Withdrawal resumption requires complete recovered security history.
+    Recovery uses the protected terminal journal and retained public evidence.
+    Withdrawal resumption requires recovered history and the exact SAR receipt
+    for a fresh ordinary placeholder under the replacement identity.
   end note
 end
 @enduml

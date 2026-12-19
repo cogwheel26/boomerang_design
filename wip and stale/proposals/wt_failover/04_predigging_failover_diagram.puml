@@ -10,14 +10,14 @@ participant "Nisos" as N
 participant "Candidate WT" as C
 participant "Bound SARs" as S
 
-note over B
+note over B #LavenderBlush
   Local phases may include transaction review, approval collection,
   complete approvals, or commit collection.
   Unresolved manifests stop the common exchange before PREPARE.
 end note
 
 ref over U,C
-  02_common_switch.puml
+  02_common_switch_diagram.puml
   Each reviewed intent commits its local phase and initialized flag.
   The five frozen manifests determine closure or preservation.
   Before initial PREPARE, discharge every exact committed placeholder.
@@ -30,7 +30,7 @@ alt Final ABORT
 else Final ACTIVATE and all five establish DIGGING never initialized
   B -> B: Install head, retain closure certificate and tombstone old IDs
   alt A local approved_withdrawal_id exists
-    B -> B: Reuse saved final ping or save sequence 0, reached false,\nlatest accepted Niso height and fresh placeholder
+    B -> B: Reuse the saved final ping or create it with the next unused sequence,\nreached false, latest accepted Niso height and fresh placeholder
     opt Exact final SAR receipt is not retained
       B -> C: Saved final ping and verified approval-set evidence
       C -> S: Route exact final placeholder without advancing phase
@@ -75,12 +75,12 @@ else Final ACTIVATE and all five establish DIGGING never initialized
   B -> B: Verify local entry gates; initialize DIGGING once
 else Final ACTIVATE and at least one peer initialized DIGGING
   ref over B,S
-    05_mixed_digging_failover.puml
+    05_mixed_digging_failover_diagram.puml
     Preserve initialized peers and verify exact commit handoff for laggards.
   end ref
 end
 
-note over B,S
+note over B,S #LavenderBlush
   Completed SAR rescue activation survives both ACTIVATE and ABORT.
   Switch approval is separate from transaction approval.
 end note

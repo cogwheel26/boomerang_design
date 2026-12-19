@@ -23,10 +23,10 @@ alt Parameter agreement incomplete
 end
 
 ref over B,C
-  02_common_switch.puml
+  02_common_switch_diagram.puml
   Five reviews and frozen snapshots, candidate registration,
   required SAR finalization and obligation discharge, PREPARE and COMMIT.
-  07_decision_recovery.puml handles an interrupted decision.
+  07_decision_recovery_diagram.puml handles an interrupted decision.
 end ref
 
 alt Final ABORT
@@ -49,10 +49,10 @@ else Final ACTIVATE
       Complete backup or the signed request to skip it under SPEC Section 13.10.
       Backup requires the designated Boomletwo; skipping requires no Boomletwo.
     end ref
-    B -> B: Verify local backup-ready prerequisite
-    B -> P: Signed backup-ready checkpoint
+    B -> B: Verify local backup receipt or signed skip
+    B -> P: Signed final setup checkpoint
     P -> B: Complete matching checkpoint collection
-  else BACKUP_READY or partial final checkpoint delivery
+  else BOOMLET_READY or partial final checkpoint delivery
     P -> B: Exact completed checkpoint evidence
     B -> B: Verify collection and finish local completion guards
   else Completed setup with no active withdrawal
@@ -60,7 +60,7 @@ else Final ACTIVATE
   end
   ref over B,Backup
     Complete any remaining setup checkpoints in order.
-    01_setup_changes.puml shows the full setup progression.
+    01_setup_changes_diagram.puml shows the full setup progression.
   end ref
   Old -> B: Delayed predecessor-head response
   B -> B: Reject stale WT authority

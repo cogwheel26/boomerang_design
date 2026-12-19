@@ -1,0 +1,136 @@
+@startuml boomletwo_replica_recovery
+title Synchronous journal and permanent source replacement
+hide footbox
+autonumber
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 75
+participant "Source Boomlet" as B
+participant "Designated Boomletwo" as T
+participant "Niso relay" as N
+participant "Iso" as I
+participant "Enrolled ST" as S
+actor "User" as U
+participant "Other peers" as P
+participant "Current WT" as W
+participant "Fixed SAR" as R
+
+note over B,T #LavenderBlush
+  Normal-key-authorized setup import binds this exact pair.
+  The backup is STANDBY and required during source protocol work.
+  It retains the original mystery and exact security history.
+  Secret MuSig2 nonces remain on their originating device.
+end note
+
+group Each source transition
+  N -> B: Input to the current source operation
+  B -> B: Validate input; reserve storage and endurance\nSave complete successor and exact output batch
+  B -> T: Saved encrypted fixed-size BwUpdate through Niso
+  T -> T: Authenticate retained ciphertext before decryption\nCheck setup, pair, next sequence and predecessor\nAtomically save successor, maintenance effect and exact BwAck
+  T -> B: Saved encrypted BwAck through Niso
+  B -> B: Verify exact update digest\nCommit acknowledged successor before output or input acceptance
+  B -> N: Release exact saved outputs
+  note over B,T #LavenderBlush
+    A lost acknowledgment leaves the backup ahead by one accepted update.
+    Exact retries recover that result. No redraw or replacement batch is allowed.
+    Every recorded output is possibly emitted, including concealed WT votes.
+  end note
+end
+
+... Source becomes unavailable or replacement is requested ...
+
+group Independent trusted activation
+  U -> I: Request activation on the connected Boomletwo
+  I -> T: Request activation review
+  T -> T: Sign terminal-tail replacement with imported source key\nSign and save the exact fresh query
+  T -> I: Authenticated BwActivationQuery with nested source authorization
+  I -> S: Exact query
+  S -> U: Display setup, both key fingerprints and permanent replacement\nShow stored consent counter and independent country prompt
+  U -> S: Refuse or approve and select countries
+  S -> S: Freeze exact signed answer before output
+  S -> I: Saved BwActivationAnswer bound to exact query digest
+  I -> T: Exact answer
+  alt Verified approval and unchanged protected tail
+    T -> T: Sign the complete inner authorization with own key
+    note over T #LavenderBlush
+      Boomletwo atomically fences new source updates, consumes the answer and
+      backup slot and saves the install bundle, terminal journal, sticky
+      activation duress and pending ordinary delivery gate.
+    end note
+    T -> I: Saved BwInstallBundle
+    I -> S: Exact install bundle
+    S -> S: Verify the bundle against the approved query
+    note over S #LavenderBlush
+      ST commits the replacement key and exact installation receipt.
+    end note
+    S -> I: Saved BwInstalled
+    I -> T: Exact installation receipt
+    S -> U: Prompt to connect Boomletwo to Niso for distribution
+  else Source update raced review
+    T -> T: Require fresh ST review for the new tail
+  else Verified refusal
+    T -> T: Keep the backup in STANDBY
+  end
+end
+
+opt Activation committed
+  U -> N: Request distribution after connecting Boomletwo
+  N -> T: Request the saved install bundle
+  T -> N: Saved BwInstallBundle
+  N -> P: Exact install bundle
+  N -> W: Exact install bundle
+  N -> R: Exact install bundle
+  P -> P: Verify designated pair and replacement signatures
+  W -> W: Verify designated pair and replacement signatures
+  R -> R: Verify designated pair and replacement signatures
+  note over T,R #LavenderBlush
+    Each recipient independently commits the mapping, bundle and receipt before
+    acknowledgment. SAR preserves rescue accounts and historical replay records.
+    A dormant roster WT installs before candidate preparation.
+    A delayed source batch is already in the terminal journal.
+    The fenced source cannot obtain another update acknowledgment.
+  end note
+  P -> N: Saved BwInstalled from each peer
+  W -> N: Saved BwInstalled
+  R -> N: Saved BwInstalled
+  N -> T: Exact installation receipts from the recipients
+
+  opt A retained WT decision needs recovery
+    ref over T,P
+      07_decision_recovery_diagram.puml and the retained round.
+      Recovery may run while the activation delivery gate is pending.
+    end ref
+  end
+
+  opt Exact terminal source-key duty remains
+    T -> R: Successor-signed BwHistoricalDuty and original gate evidence via relay
+    R -> R: Verify installed successor and original padded object\nProcess exact source-key envelope with ordinary rescue and replay rules
+    R -> T: Exact historical source-channel SAR acknowledgment inside target channel
+    T -> T: Verify saved source-key duty; discharge only that duty
+  end
+
+  T -> T: Resolve inherited ST input, consent receipts and WT decision\nPreserve mystery, counter, spacing, fragments, locks and budgets
+  alt Usable committed or DIGGING withdrawal exists
+    T -> T: Save fresh ordinary target-key placeholder and exact activation gate\nUse next unused sequence; before DIGGING send receipt-only carrier
+    T -> W: Fresh ordinary ping
+    W -> R: Ordinary exact placeholder under replacement identity
+    R -> W: Fixed-delay ordinary acknowledgment
+    W -> T: Receipt-only forwarding
+    T -> T: Verify exact fresh SAR receipt\nPermit ordinary continuation under retained gates\nFirst DIGGING initialization preserves the emitted sequence floor
+  else Approved withdrawal has no local commit
+    ref over T,R
+      Complete the first ordinary commitment under the replacement key.
+      Its exact SAR receipt discharges the activation gate before DIGGING.
+    end ref
+  else IDLE, closed withdrawal or no approved ID
+    T -> T: Retain duress and unbound gate\nFirst permitted new commitment must receive its exact SAR receipt before DIGGING
+  end
+end
+
+note over T,R #LavenderBlush
+  Historical traffic and replacement earn no progress and generate no new mystery.
+  An unfinished signing session uses fresh nonces; retained fragments stay exact.
+  WT decision recovery may run to establish a delivery route while the gate waits.
+  Signing, fragment export and cleanup cannot bypass the fresh ordinary receipt.
+  After fencing activation is irreversible. A later backup requires fresh setup.
+end note
+@enduml

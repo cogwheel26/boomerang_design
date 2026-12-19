@@ -72,8 +72,9 @@ signing share.
 6. Boomlet requires one outstanding challenge in the current phase, exact
    nonce equality, exactly five distinct in-range indices,
    and successful authenticated decryption.
-7. Boomlet consumes the outstanding challenge and updates
-   `under_duress := under_duress | (resolved_set != duress_consent_set)`.
+7. Boomlet consumes the outstanding challenge and compares all five resolved
+   countries in any order using [`same_countries`](../../setup/README.md#diagram-notation).
+   It sets `under_duress` to true on mismatch.
    `Evaluate(under_duress, doxing_key_for_sar)` returns the key when the flag is
    true, or 32 zero bytes otherwise. Correct later answers preserve the flag.
 8. Every later Placeholder uses a fresh IV and is bound to the active

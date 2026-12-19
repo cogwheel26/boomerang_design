@@ -117,7 +117,7 @@ apply. An invalid guard result stalls the setup attempt under SPEC Section 18.
 | `S-WT` | 48 through 60 | SPEC Section 13.8 |
 | `S-SAR-ACT` | 61 through 71 | SPEC Section 13.9 |
 | `S-BACKUP`, `S-DONE` | 72 through 94 | SPEC Sections 13.10 and 13.11 |
-| Skip backup through Iso | [Ancillary steps 72 through 74](../../ancillary/skip_backup_diagram.puml) | SPEC Section 13.10 |
+| Skip backup through Iso | [Ancillary steps 72 through 75](../../ancillary/skip_backup_diagram.puml) | SPEC Section 13.10 |
 
 Pure host forwarding inside a named authenticated endpoint channel is collapsed
 into `via Niso` or `via Iso`. Message construction formulas, domain strings,

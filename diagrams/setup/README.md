@@ -35,6 +35,9 @@ Normative protocol requirements are defined only by
 
 ## Diagram Notation
 
+An orange (`#Orange`) **Checkpoint (point of no return)** marks the
+cancellation cutoff under [SPEC §18.6](../../spec/SPEC.md#186-cancellation-of-optional-procedures).
+
 | Token | Meaning |
 | --- | --- |
 | `canonical_encode(fields)` | Canonical typed tuple or object encoding; never raw concatenation. |
@@ -42,6 +45,8 @@ Normative protocol requirements are defined only by
 | `canonical_public_key_bytes(public_key)` | Validate a public key and return its canonical encoded bytes. |
 | `public_key.x` | X-coordinate of a validated public key. |
 | `all_unique(values, key?)` | True when all values differ; `key` optionally selects the field to compare. |
+| `same_countries(a, b)` | Compare all five resolved countries in any order, with equal work for matches and mismatches. |
+| `sort_ascending(values)` | Sort values in increasing order for canonical encoding. |
 | `strictly_increasing(values, key?)` | True when values increase strictly in collection order; `key` optionally selects the field to compare. |
 | `sha256(bytes)` / `tagged_sha256(tag, bytes)` | SHA-256 or domain-separated tagged SHA-256. |
 | `random_bytes(n)` | `n` bytes from the approved cryptographic RNG. |
@@ -132,7 +137,7 @@ messages or `BoomerangParamsSeed` fields.
 
 25. Iso receives duress_signal_index_with_nonce_encrypted_by_st_for_boomlet_0 from ST and forwards it to Boomlet.
 
-26. Boomlet receives duress_signal_index_with_nonce_encrypted_by_st_for_boomlet_0 from Iso and decrypts it using context {"duress_response"}. It requires the returned nonce to equal the fresh outstanding nonce, extracts the indices, resolves them against the new duress_check_space.space, and requires the resulting five-element set to equal the stored duress_consent_set. It initializes consent_counter to zero and under_duress to false.
+26. Boomlet receives duress_signal_index_with_nonce_encrypted_by_st_for_boomlet_0 from Iso and decrypts it using context {"duress_response"}. It checks the outstanding nonce, resolves the indices against the new duress_check_space.space, and requires all five countries to match duress_consent_set in any order.
 
 27. Iso receives {magic: "setup_duress_finished"} from Boomlet and knowing Boomlet can be disconnected, returns mnemonic to User.
 

@@ -52,9 +52,9 @@ hnote over ST #Lavender:  consent_set_answer := MessageWithNonce{content: duress
 ST o-> Iso:  <b>SetupStIsoMessage2 \n consent_set_answer_encrypted_by_st_for_boomlet_0
 ' Step 9
 Iso o-> Boomlet:  <b>SetupIsoBoomletMessage3 \n consent_set_answer_encrypted_by_st_for_boomlet_0
+hnote over Boomlet #LavenderBlush:  Boomlet receives the encrypted consent-set answer from Iso. After validation, it resolves the indices against \n duress_check_space.space, stores the resulting countries as duress_consent_set and enters ST_ENROLLED before replying.
 hnote over Boomlet #Lavender:  consent_set_answer := decrypt_from_st(context: canonical_encode("setup_consent_set_answer"), \n envelope: consent_set_answer_encrypted_by_st_for_boomlet_0)
 hnote over Boomlet #Pink:  Assert Boomlet is INSTALLED with this outstanding enrollment query \n Assert consent_set_answer.nonce == consent_enrollment_nonce \n Assert count(consent_set_answer.content.indices) == 5 \n Assert consent_set_answer.content.indices are distinct and in range [1..193]
-hnote over Boomlet #Lavender:  duress_consent_set := duress_check_space.space[consent_set_answer.content.indices] \n Install the set and enter ST_ENROLLED before output.
 ' Step 10
 Boomlet o-> Iso:  <b>SetupBoomletIsoMessage3 \n magic: "setup_duress_finished"
 end group

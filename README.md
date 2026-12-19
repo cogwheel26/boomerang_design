@@ -283,13 +283,10 @@ flowchart TD
 > cannot guarantee the result.
 
 > [!NOTE]
-> **Boomerang defines no special cancellation path.** In a withdrawal approved
-> in good faith, the peers might discover during `DIGGING` that the destination
-> is controlled by an attacker. The practical opportunity is simply that the
-> transaction remains unsigned and unbroadcast. Any required peer can stop
-> participating or explicitly abandon the ceremony, after which the group can
-> start a fresh withdrawal to a correct destination. This cannot reverse a
-> transaction that has already been signed and broadcast.
+> During `DIGGING`, any required peer can stop participating or abandon the
+> unsigned withdrawal. If peers discover an attacker controls the destination,
+> they can start a fresh withdrawal to the correct address. Once signed and
+> broadcast, the original transaction is beyond this recovery path.
 
 ## One coupled mechanism
 

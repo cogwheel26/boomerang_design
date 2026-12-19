@@ -23,7 +23,7 @@ GS-DURESS-INDEXES(response.content.indices)
 
 ```text
 GS-DURESS-RESPONSE(response, nonce)
-space.space[response.content.indices] == consent
+same_countries(space.space[response.content.indices], consent)
 ```
 
 ## Peer agreement

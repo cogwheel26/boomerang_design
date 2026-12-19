@@ -34,7 +34,7 @@ else Coordination is needed for signing or fragment collection
   end
 
   ref over B,C
-    02_common_switch.puml
+    02_common_switch_diagram.puml
     Review, freeze and certify the candidate after live nonce resolution.
     A signing or exported withdrawal retains its initialized status.
   end ref
@@ -44,7 +44,7 @@ else Coordination is needed for signing or fragment collection
   else Final ACTIVATE
     alt This peer still needs a signature
       ref over B,C
-        06_digging_failover.puml
+        06_digging_failover_diagram.puml
         Use the obligation and recovery-ping portions\nto obtain five fresh reached pings under the installed head.
       end ref
       C -> B: Current-head reached collection
@@ -82,7 +82,7 @@ else Coordination is needed for signing or fragment collection
     end ref
     B -> B: Mark COMPLETED_RETAINED; retain own fragment and closed IDs
     B -> B: Erase completed private delay state and consumed session secrets
-    note over N,C
+    note over N,C #LavenderBlush
       An untrusted holder receipt cannot authorize fragment erasure.
       Archive erasure requires permanent setup-identity retirement.
       Consumed secret nonces are never used for another signing attempt.

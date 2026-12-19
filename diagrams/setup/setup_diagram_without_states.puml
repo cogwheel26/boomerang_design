@@ -170,11 +170,11 @@ hnote over Iso #LavenderBlush:  Iso receives duress_signal_index_with_nonce_encr
 
 ' Step 26
 Iso o-> Boomlet:  <b>SetupIsoBoomletMessage4 \n duress_signal_index_with_nonce_encrypted_by_st_for_boomlet_0
-hnote over Boomlet #LavenderBlush:  Boomlet receives \n duress_signal_index_with_nonce_encrypted_by_st_for_boomlet_0 from Iso and decrypts it using context \n {"duress_response"}. It requires the returned nonce to equal the fresh outstanding nonce, extracts the \n indices, resolves them against the new \n duress_check_space.space, and requires the resulting five-element set to equal the stored duress_consent_set. \n It initializes consent_counter to zero and under_duress to false.
+hnote over Boomlet #LavenderBlush:  Boomlet receives \n duress_signal_index_with_nonce_encrypted_by_st_for_boomlet_0 from Iso and decrypts it using context \n {"duress_response"}. It checks the outstanding nonce, resolves the indices against the new duress_check_space.space, \n and requires all five countries to match duress_consent_set in any order.
 hnote over Boomlet #Lavender:  duress_signal_index_with_nonce := decrypt_from_st_0(context: canonical_encode("duress_response"), \n envelope: duress_signal_index_with_nonce_encrypted_by_st_for_boomlet_0)
 hnote over Boomlet #Pink:  Assert duress_signal_index_with_nonce.nonce == duress_check_space_with_nonce.nonce
 hnote over Boomlet #Pink:  Assert count(duress_signal_index_with_nonce.content.indices) == 5 \n Assert all_unique(duress_signal_index_with_nonce.content.indices) \n Assert min(duress_signal_index_with_nonce.content.indices) >= 1 && max(duress_signal_index_with_nonce.content.indices) <= 193
-hnote over Boomlet #Pink:  Assert duress_check_space.space[duress_signal_index_with_nonce.content.indices] == \n duress_consent_set
+hnote over Boomlet #Pink:  Assert same_countries(duress_check_space.space[duress_signal_index_with_nonce.content.indices], \n duress_consent_set)
 hnote over Boomlet #Lavender:  consent_counter := 0 \n under_duress := false
 
 ' Step 27
@@ -526,7 +526,7 @@ hnote over Boomlet #Pink:  Assert verify_signature(boomletwo_Identity_pubkey, "B
 hnote over Boomlet #Lavender:  backup_done := backup_done_signed_by_boomletwo.content
 hnote over Boomlet #Pink:  Assert backup_done.setup_instance_id == setup_instance_id
 hnote over Boomlet #Pink:  Assert backup_done.backup_boomlet_pubkey == boomletwo_Identity_pubkey
-hnote over Boomlet #Pink:  Assert backup_done.boomlet_pubkey == boomlet_0_identity_pubkey \n backup_complete := True
+hnote over Boomlet #Pink:  Assert backup_done.boomlet_pubkey == boomlet_0_identity_pubkey
 
 else User skips backup
 ref over User, Iso, Boomlet: Skip backup through Iso
