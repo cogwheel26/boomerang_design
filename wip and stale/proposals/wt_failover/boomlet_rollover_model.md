@@ -1,73 +1,57 @@
-# Self-contained ping checks
+# Recovery safety argument
 
-These finite checks evaluate the DIGGING threshold policies in
-[the proposal](boomlet_rollover.md). They assume a valid authenticated checkpoint
-for one withdrawal and one common unit of valid counter progress. They do not
-establish real elapsed block time, latest-state recovery or activation
-implementation conformance.
+The executable checks and their bounds are retained in
+[security_model.md](security_model.md). The selected policy preserves the exact
+mystery and counter. There is no recovery draw or checkpoint-selected counter.
+For an unreached state the remaining valid progress is `mystery - counter`.
+The source, protected replica and replacement apply the same ordinary pong
+predicate; replacement itself increments nothing.
 
-Run from the repository root. No files are created or diagrams rendered.
+## Replica currentness
 
-```sh
-python3 -B - <<'PY'
-from pathlib import Path
-s = Path('wip and stale/proposals/wt_failover/boomlet_rollover_model.md').read_text()
-exec(compile(s.split('```python\n', 1)[1].split('\n```', 1)[0],
-             'wip and stale/proposals/wt_failover/boomlet_rollover_model.md', 'exec'))
-PY
-```
+Before a source output can escape, the backup has committed its complete
+successor and original receipt. One staged successor can be accepted without
+source knowledge after a lost reply. It is still authoritative. Activation is
+serialized at that same backup. The terminal image therefore contains every
+possibly emitted source output and security effect. A later source output can
+only be from that already recorded batch. No subsequent source update is accepted.
 
-```python
-checked = 0
-for upper in range(1, 21):
-    for lower in range(1, upper + 1):
-        for original in range(lower, upper + 1):
-            for saved_counter in range(original):
-                for actual_counter in range(saved_counter, original):
-                    old_remaining = original - actual_counter
-                    for redraw in range(lower, upper + 1):
-                        floor_remaining = max(original, redraw) - saved_counter
-                        independent_remaining = upper + redraw - saved_counter
-                        assert floor_remaining >= old_remaining
-                        assert independent_remaining >= old_remaining
-                        checked += 1
-print(f'PASS {checked} threshold cases, including conservatively stale counters')
+The induction begins at the exact authorized import. Each next update requires
+the stored predecessor and next sequence and preserves the complete inventory.
+Power loss retains the current committed pointer or locks the device. Missing
+or regressed protected state cannot be repaired from a public snapshot.
 
-# Restoring earned counter credit against a fresh raw threshold can make an
-# unreached withdrawal finish without any further valid progress.
-raw_immediate = sum(redraw <= 80 for redraw in range(1, 101))
-assert raw_immediate == 80
-print('NEGATIVE raw redraw with counter 80: 80/100 draws finish immediately')
+## Hidden decisions and obligations
 
-# A complete signed packet can be exactly the same observation in distinct
-# valid source histories. All four other peers may return identical stale
-# packets and identical authenticated but dishonest completeness claims.
-checkpoint = ('setup', 'withdrawal', 'head0', 12, 'safe duty discharged', 'no vote')
-observations = (checkpoint, ('peer1 latest', 'peer2 latest',
-                              'peer3 latest', 'peer4 latest'))
-histories = [
-    (observations, 'source lost at checkpoint', ()),
-    (observations, 'source lost after checkpoint', ('undelivered duress duty',)),
-    (observations, 'source lost after checkpoint', ('hidden ACTIVATE COMMIT',)),
-    (observations, 'source lost after checkpoint', ('later consent rotation',)),
-]
-assert all(h[0] == observations for h in histories)
-assert len({h[2] for h in histories}) == 4
-print('BOUNDARY one packet observation fits four different security histories')
+A concealed WT COMMIT remains in the replica together with its complete prepared
+proof. A higher promise and report on the target therefore preserve the same
+value. A concealed SAR acknowledgment leaves the exact duty present, allowing
+idempotent retry. A cleared duty requires an already verified exact receipt in
+its successor history. Consent and signing effects follow the same barrier.
 
-# Exact checkpoint progress is not equivalent to ping sequence. Each valid
-# no-advance pong can produce another ping without increasing the counter.
-ping_sequence = 12
-counter = 3
-for _ in range(5):
-    ping_sequence += 1
-assert ping_sequence == 17 and counter == 3
-print('BOUNDARY five additional pings need not add any counter progress')
-```
+The proof depends on trusted source and backup firmware exporting only through
+that barrier. The bounded replica model checks output and fence ordering; it
+does not derive the private image inventory from compiled firmware.
 
-The threshold search covers positive uniform supports with upper bound at most
-20, every unreached original draw, saved counter, possible later unreached
-counter and independent replacement draw. The algebraic inequalities in the
-proposal establish the same bound beyond this finite range, assuming a common
-progress unit and an authentic counter. The four histories illustrate missing
-information; they are not a model of a complete recovery protocol.
+## Rejected recovery policies
+
+An old authenticated packet can be the same observation in four source histories
+with no later duty, an undelivered duress duty, a hidden WT COMMIT or a later
+consent transition. Four dishonest peers and WT can give identical completeness
+claims in all four histories. No algorithm using only that observation can choose
+a safe latest state while preserving progress in all four histories.
+
+A raw redraw on support 1 through 100 with restored counter 80 completes
+immediately in 80 cases. Preserving the exact mystery avoids both this reduction
+and retry-based extra trials. Merely raising the redraw floor would not recover
+the missing duty or vote history. The model reproduces both counterexamples.
+
+## Completion boundary
+
+Fair delivery and healthy reserved storage complete an admitted replica exchange
+from its saved output and receipt. Trusted ST approval fences a single tail;
+activation retries recover its exact certificate. Conditional ordinary withdrawal
+completion still needs cooperating peers, a roster WT, the fixed SARs, Iso, ST
+when input is pending, and safe chain observations. Backup mode adds synchronous
+pair availability before replacement. No proof here removes that availability
+cost or the inherited real-chain observation gap.

@@ -1,103 +1,89 @@
 # Proposed security-model integration
 
-These controls and assumptions accompany the WT failover and designated Boomletwo
-activation proposals. Adoption must incorporate them into the architecture,
-assumption register, threat model, operational controls and conformance plan.
-The base security-model documents remain separate from these proposals.
+These controls accompany `WT_FAILOVER_V2` and designated Boomletwo activation.
+Adoption requires coordinated SPEC, ADR, source-diagram, contract, glossary and
+threat-model changes. This proposal supplies no control to the accepted threat
+model before adoption.
 
-AR-82 through AR-89, R-29 through R-32 and T-FAILOVER-01 through
-T-FAILOVER-08 are proposed integration identifiers.
-R-29 covers lost rescue obligations or recovery artifacts; R-30 covers conflicting
-authority or decisions; R-31 covers stale WT authority and replay; R-32 covers
-resource exhaustion. Other identifiers refer to the base security model.
+AR-82 through AR-89, R-29 through R-32 and T-FAILOVER-01 through T-FAILOVER-08
+retain their proposed integration IDs. R-29 covers lost rescue obligations or
+recovery artifacts; R-30 conflicting authority or decisions; R-31 stale WT
+authority and replay; R-32 resource exhaustion. Existing IDs keep their base scopes.
 
-## Architecture
+## Architecture and protocol controls
 
+One certified head grants WT authority. The deterministic setup/head/round scope
+is independent of signed intent content. Five PREPARE and five COMMIT votes decide
+a reviewed activation or cancellation, with higher promises and retained prepared
+proofs for recovery. A candidate route supplies no active WT authority.
 
-[WT_FAILOVER_V1](README.md) is a fresh profile over the base SPEC. One certified
-head grants WT authority; candidate transport does not. Each Boomlet locally
-checks its frozen state, SAR duty, votes, head and phase. Activation needs five
-COMMIT votes, while ABORT preserves completed SAR discharges.
+A backed source records every accepted transition and exact output in its
+designated Boomletwo. Trusted ST activation permanently fences further source
+updates, preserves the terminal journal and independently records duress. The
+nested source and target signatures authorize one successor for the same peer
+position. Recipients durably install it and count the logical peer once.
 
-The originating Boomlet retains its fragment until permanent setup retirement.
-External storage receipts authorize no cleanup. Profile limits bound load but can
-reduce availability, and repeated switches expose service and timing metadata.
+The replica preserves exact rescue duties, current consent, original mystery,
+progress, voting history, fragments and budgets. The historical source duty and
+fresh target placeholder each require their own exact SAR receipt. Pending
+ordinary ST input is retained separately from activation input. A lost answer
+blocks its dependent operation. Unfinished signing uses fresh nonces; fragments
+remain until permanent setup retirement.
 
-### Self-contained ping recovery
-
-The [Boomletwo candidate](boomlet_rollover.md) keeps the designated backup
-offline. After source loss, Boomletwo independently checks duress through ST,
-obtains its exact activation SAR receipt and issues the two-key replacement
-certificate defined in the lifecycle proposal. Recipients durably select its
-identity for future actions. Its checkpoint proves state at one ping; current
-state requires additional evidence. Recovery cannot lower the remaining progress
-floor, replay historical pongs or bypass inherited protocol gates.
-
-### Chain observation and recovery limits
-
-The honest witness must remain the same logical peer throughout the history,
-including the source and its designated backup after valid activation. Agreement between
-compromised Niso and WT observations cannot establish real block progress.
-AR-10, AR-11, AR-43 and AR-57 require an explicit authenticated-observation
-mechanism before the delay guarantee can be established under that adversary.
-The [verification report](security_verification.md) retains its counterexample.
-
-Different first locks at two honest peers can prevent either switch combination
-from collecting five reports. Completion assumes agreement before locking;
-later cooperation alone may still require fallback. Locks cannot be discarded
-to regain availability.
-
-## Assumptions
-
-
-These assumptions apply to [WT_FAILOVER_V1](README.md), which
-requires a fresh setup and a separate complete wire version.
-
-| ID | Assumption | Sources | If False | Status |
-| --- | --- | --- | --- | --- |
-| AR-82 | At least one honest logical peer preserves non-rollbackable protocol journals across identity replacement. Recipients durably retain its accepted identity and certificate. A designated backup completes the activation duress and SAR gates before certificate output. | WT proposal 3.3, 6; lifecycle | Regressed identities or missing voting history permit conflicting decisions. | Specified activation rules; device evidence pending |
-| AR-83 | Each honest signer retains exact frozen placeholder bytes and verifies its own acknowledgment before initial activation PREPARE, and completes any required cleanup gates under SPEC Section 16.7. | WT proposal 5.2, 7.3 | Closure or candidate loss can discard rescue delivery. | Specified; bounded lifecycle checks |
-| AR-84 | All five peers cooperate, retain certificates and eventually share an admitted ballot; required SAR and backup receipts and chain evidence are available. | WT proposal 6; resource limits | Decision recovery, closure or continued withdrawal stalls; limits may force fallback. | Explicit availability boundary |
-| AR-85 | Profile and head dispatch reject bare, old-head and wrong-candidate WT transitions; history is admitted only as exact frozen evidence. | WT wire contract; proposal 7.4 | A retired WT or stale authorization can advance state. | Structural and abstract guard checks; interoperability pending |
-| AR-86 | The originating Boomlet retains its own signed fragment until permanent setup retirement and reserves all journal and archive capacity before admission. | WT proposal 9; resource limits | Untrusted storage loss or exhaustion destroys recovery. | Specified; device endurance and fault testing pending |
-| AR-87 | WT roster selection, payment, transport and legal arrangements provide useful diversity without unacceptable metadata exposure. | WT proposal 1, 3; architecture | Switching can preserve a common failure or reveal peer relationships. | External dependency |
-
-### Boomletwo recovery requirements
-
-These requirements apply to the [checkpoint candidate](boomlet_rollover.md).
-
-| ID | Requirement | If missing | Status |
+| ID | Required protocol behavior | Security consequence if omitted | Status in proposal |
 | --- | --- | --- | --- |
-| AR-88 | Each recipient verifies both replacement signatures and atomically stores Boomletwo's accepted key and exact certificate before accepting future actions or acknowledging installation | A stale recipient mapping accepts actions under the predecessor identity or loses the replacement on restart | Specified in the lifecycle proposal; conformance pending |
-| AR-89 | Recovery preserves exact obligations and decisions later than any supplied checkpoint, and cannot reduce required valid progress | Stale authentic state hides duress or votes; an independent redraw may finish early | Conservative threshold policies specified; complete-state recovery unresolved |
+| AR-82 | Preserve one logical peer's complete journal and output history across permanent source fencing and replacement; save duress and ordinary delivery gate before certificate output | Missing votes or duties permit conflicting decisions or lost rescue | Specified by synchronous replication and lifecycle |
+| AR-83 | Discharge the exact frozen placeholder before initial activation PREPARE; require final cleanup and any inherited reset | Closure can erase rescue delivery | Specified by README 5.2 and 7.3 |
+| AR-85 | Separate active, candidate and historical dispatch; verify profile, head and expected roster signer | Retired WT messages gain authority | Specified by wire contract |
+| AR-86 | Retain the originator's exact signed fragment and reserve journals, archives and endurance before admission | Storage loss or exhaustion destroys the recovery anchor | Specified by README 9 and replica contract |
+| AR-88 | Verify complete replacement and designated-target proof; atomically store accepted key, certificate and exact installation result | A stale mapping permits predecessor authority or replay regression | Specified by lifecycle and wire records 51–57 |
+| AR-89 | Preserve obligations and decisions after any public checkpoint, exact original mystery and actual progress | Authentic old state hides duress, consent or votes; redraw weakens remaining work | Specified by complete private replica and one serialized terminal tail |
 
+These rows are protocol requirements with retained proposed IDs. Their specified
+behavior is not an environmental assumption. Missing device evidence belongs in
+the verification plan, without silently replacing a control with trust in Niso.
 
+## Trust and completion assumptions
+
+The same honest logical peer must persist throughout the relevant history. Its
+source and backup enforce protected firmware, key confinement, atomic writes and
+anti-rollback storage. ST retains authentic display, input and outstanding replies;
+Iso retains trusted setup and signing. Cryptographic assumptions and the fixed
+SAR processing obligations are unchanged.
+
+| ID | Completion assumption | Consequence if false | Status |
+| --- | --- | --- | --- |
+| AR-84 | All five peers eventually cooperate on a ballot, required services and artifacts become available, and admitted device resources remain healthy | Recovery or ordinary continuation stalls and may expose fallback | Explicit availability boundary; backed source work additionally requires its fixed backup |
+| AR-87 | WT providers, payment arrangements and transport supply useful diversity without unacceptable metadata exposure | Switching can repeat the same service failure or reveal peer relationships | External operational dependency |
+
+No honest-observer assumption is added for Niso, WT or the other four peers.
+Their agreeing heights cannot authenticate Bitcoin progress. The inherited chain
+observation gap remains SV-03. Replication preserves valid-counter semantics;
+it cannot establish a stronger elapsed-chain-delay claim.
+
+The pair's larger storage and synchronous availability requirements are concrete
+costs. A device unable to reserve 573,584 bytes plus immutable state and physical
+write overhead rejects backup mode during setup. Dropping inventory fields or
+bypassing replication is not a compatible deployment option. After activation,
+replenishment requires a fresh setup and authorized rollover.
 
 ## Audit requirements
 
-
-The controls below apply to [WT_FAILOVER_V1](README.md).
-Their device and interoperability requirements must be audited separately from
-the bounded models.
-
-| Threat | Attack path | Required control and audit evidence | Risks |
+| Threat | Attack path | Required control and evidence | Risks |
 | --- | --- | --- | --- |
-| T-FAILOVER-01 | WT disappears with an undelivered padded commit; closure erases the withdrawal | Exact own SAR discharge before PREPARE, reviewed closure IDs, frozen obligation vector, final SAR receipt and any paired reset before cleanup; lost and duplicated acknowledgment tests | R-22, R-29 |
-| T-FAILOVER-02 | A recipient restores a predecessor identity or recovery omits earlier votes | Preserve the designated backup, verify and persist its replacement certificate, require complete recovered voting history; certificate replay and hidden-vote cases | R-03, R-30 |
-| T-FAILOVER-03 | Retired or returning WT replays a state-advancing signature | Versioned head wrapper, expected roster signer, candidate and active dispatch separation; negative vectors for every WT operation | R-10, R-31 |
-| T-FAILOVER-04 | Candidate disappears after an honest COMMIT or a relay conceals the final certificate | Durable highest prepared certificate, immutable RECOVER, exact own report, higher promise, learnable final decision; candidate-loss model | R-13, R-30 |
-| T-FAILOVER-05 | Export receipt causes erasure while Niso and WT lose or suppress the fragment | Originator retains exact bytes; verify the complete transaction, final SAR receipt and any paired reset before private cleanup; power interruption at every handoff | R-13, R-29 |
-| T-FAILOVER-06 | Host floods proofs, skips ballots, or induces repeated writes and switch prompts | Early byte/count checks, trusted recovery allowance, idempotence, fixed reservations, elapsed SAR-delay lower bound; hardware timing and endurance tests | R-03, R-32 |
-| T-FAILOVER-07 | Historical commit-set evidence admits new stale authorization or resets delay | Exact origin package and prior local gates; only listed age exceptions; retain mystery, counter, sequence, reached state and spacing floor | R-10, R-25, R-31 |
-| T-FAILOVER-08 | Candidate selection exposes metadata or shares the failed provider's infrastructure | Candidate-only package disclosure, no private state, independent peer evidence retention; provider and operational review | R-16, R-28 |
+| T-FAILOVER-01 | Lost WT with undelivered commit followed by closure | Exact duty discharge, reviewed closure IDs, final SAR receipt and inherited reset; lost-reply and pre-DIGGING cases | R-22, R-29 |
+| T-FAILOVER-02 | Stale backup or recipient mapping omits earlier votes | Complete synchronous history, fencing, durable mapping and exact installation receipt; hidden-vote and replay cases | R-03, R-30 |
+| T-FAILOVER-03 | Retired or returning WT replays valid signatures | Head wrapper, expected signer, version and separate historical dispatch; all operation contexts | R-10, R-31 |
+| T-FAILOVER-04 | Candidate disappears after COMMIT or final proof is hidden | Retained complete proof, exact immutable reports, higher promise, common round and learnable final certificate | R-13, R-30 |
+| T-FAILOVER-05 | Storage receipt erases the only fragment | Mirror before export, retain local exact bytes, verify transaction and cleanup gates before private erasure | R-13, R-29 |
+| T-FAILOVER-06 | Host floods decoding, ballots, writes or prompts | Early size checks, trusted allowances, fixed reservations, uniform deadlines and exact duplicate caches; hardware endurance evidence | R-03, R-32 |
+| T-FAILOVER-07 | Historical gates admit stale authorization or reset delay | Exact origin package and accepted gates; only listed age exceptions; original mystery, counter and sequence floors | R-10, R-25, R-31 |
+| T-FAILOVER-08 | Provider selection exposes metadata or shares failures | Candidate-only evidence disclosure, no private state at WT, independent public evidence holders and provider review | R-16, R-28 |
 
-### Designated Boomletwo activation checks
-
-| Threat | Required evidence | Risks |
-| --- | --- | --- |
-| Four surviving peers conceal the missing peer's COMMIT or claim an arbitrary current WT | Hidden-vote counterexample; source-authenticated head required for read-only discovery | R-30, R-31 |
-| Replacement is incomplete, substituted or lost during recipient installation | Both key fields, nested signatures, setup context, atomic accepted-key update and exact retry result | R-30 |
-| Old checkpoint omits a later duty or vote | Complete-state recovery mechanism; authenticated history alone does not prove freshness | R-29, R-30, R-32 |
-| Target substitution or private-policy changes bypass base security | Exact designated setup target and SAR, current consent state and counter under SPEC Section 16.7, checkpoint and one-time activation binding | R-01, R-19, R-30 |
-| Device replacement drops duress state or lowers remaining work | Independent activation check, sticky stored duress, exact activation SAR receipt, earlier-duty recovery and conservative threshold; no raw redraw against restored credit | R-22, R-29 |
-| Current recovery packets are withheld | Demonstrate that missing evidence stalls withdrawal recovery while retaining activation records, recorded duress and accepted recipient identities | R-29, R-30 |
+Use cases BW-T01 through BW-T12 from the [standalone lifecycle](../Cannon_boomletwo_lifecycle_proposal.md#required-validation-evidence)
+as audit cases. Exercise authorization, replacement and recovery against this
+profile's [import and activation procedure](boomlet_rollover.md#setup-import).
+Bounded model results cover protocol abstractions only. Adoption
+requires exact cryptographic and firmware conformance, interruption at every
+persistent boundary, nonce and key fault tests, safe-versus-duress trace equality,
+measured admission and operation before fallback maturity.

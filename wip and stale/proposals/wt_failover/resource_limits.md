@@ -1,6 +1,6 @@
 # WT failover resource limits
 
-`WT_FAILOVER_V1` fixes these admission limits. Raising one selects a different
+`WT_FAILOVER_V2` fixes these admission limits. Raising one selects a different
 profile and requires a fresh setup. These are protocol ceilings, not measured
 claims about a particular secure element. An implementation must reserve the
 required storage before setup and reject the profile if it cannot do so.
@@ -10,10 +10,11 @@ required storage before setup and reject the profile if it cannot do so.
 | Peers and roster entries | Exactly 5 peers; 1 to 5 WT entries |
 | Active withdrawal and pending switch | One of each per Boomlet |
 | Admitted withdrawal IDs per setup | 4, including abandoned and completed attempts |
+| Signing sessions per withdrawal | 16, including all inputs and abandoned sessions |
 | Retained local signed fragment | 8,192 canonical bytes per withdrawal; 4 slots |
 | Local public resume package | 16,384 canonical bytes |
 | All five resume packages | 81,920 bytes, streamed at the host and candidate |
-| One encoded control object, including certificate sidecars | 16,384 bytes |
+| One encoded WT control object, including certificate sidecars | 16,384 bytes |
 | Encoded intent plus manifest | 2,048 bytes per peer |
 | Prepared certificate | 1,024 bytes; exactly five signatures |
 | Recovery sidecars | At most 5 distinct prepared certificates |
@@ -22,7 +23,7 @@ required storage before setup and reject the profile if it cannot do so.
 | Outstanding placeholder | One exact envelope, at most 512 bytes, per peer |
 | Accepted or required unanswered duress challenge | One per peer |
 | Locally admitted switch intents per setup | 64, including withdrawn intents |
-| Admitted decision instances per setup | 64, including closures of withdrawn-intent combinations |
+| Admitted decision instances per setup | 64, including cancelled rounds |
 | Ballots admitted per switch instance | 16, numbered 0 through 15 |
 | Successor ballot admission | Exactly local promised ballot plus one |
 | Automatic successors per trusted switch admission | 2 |
@@ -78,7 +79,7 @@ prepared certificate, original prerequisites, and one final certificate. Higher
 valid certificates replace the retained certificate. Older reports
 and votes can be discarded only after the higher promise makes reissuance
 impossible. Retain the exact signed intent in the live journal. Each replay-ledger entry is
-at most 112 internal bytes: intent digest, first admitted switch ID, predecessor
+at most 112 internal bytes: intent digest, deterministic round ID, predecessor
 head, disposition and allocation flags. Four 128-byte withdrawal records retain
 IDs, initialized status and fragment or closure-certificate commitments. These
 fixed records occupy 7,680 bytes within the 8,192-byte ledger reservation.
@@ -101,16 +102,19 @@ transfer, or a counter reset. Exact retransmission, certificate learning, and
 finishing the already reserved operation remain available when their required
 storage is healthy. Further new work after setup limits are exhausted requires
 a fresh setup and fund rollover. Recovery must preserve consumed counts.
-The self-contained-ping candidate needs a separate byte and endurance budget
-for encrypted checkpoints, without increasing ordinary signature counts.
-Its complete snapshot inventory and holder-retention guarantees are not yet
-specified; existing public-package limits cannot be treated as proof of capacity
-for private recovery state. Ordinary consent rotation and final-cleanup records
-are additional active state. Their eight automatic retries per object, eight fresh
-status nonces per attempt and cached replies under SPEC Section 16.7 survive WT
-changes. There is no continuous ST or backup recording budget.
+For a peer choosing backup, the [replica contract](replica_contract.md) additionally
+requires the complete private image, fixed frames, exact output batch, atomic
+receipts and lifecycle journal. Its 573,584-byte per-device reservation includes
+the WT journal, public resume state, replay ledger and all four fragment slots;
+the 73,728-byte unpaired reservation above is not counted again. Immutable keys,
+working memory, physical write redundancy and measured endurance are additional.
+Unsupported hardware rejects backup mode before setup review. Ordinary consent
+rotation and final-cleanup records, eight automatic retries and eight fresh status
+nonces retain SPEC Section 16.7 semantics and are included in the image. ST retains
+pending ordinary input and activation input separately, without per-pong recording.
+
 Unresolved decisions and finite limits can expose forced-fallback risks; they
-cannot be resolved by erasing locks or treating fallback as equivalent protection.
+cannot be resolved by erasing promises or treating fallback as equivalent protection.
 
 ## Silence and retry admission
 

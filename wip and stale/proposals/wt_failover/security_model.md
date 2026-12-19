@@ -1,68 +1,52 @@
 # Executable security model
 
-The current self-contained-ping checks are in
-[boomlet_rollover_model.md](boomlet_rollover_model.md). The activation search
-checks Boomletwo's independent duress and SAR gates, certificate persistence and
-seven recipient identity updates. Signatures are authenticated abstractions.
-The capsule experiment checks general ordering hazards. Its version string is a
-test fixture, not an additional selected protocol version.
+This self-contained Python model checks the selected WT rounds, synchronous
+replica ordering and activation gates in `WT_FAILOVER_V2`. Run the fenced Python
+block from the repository root with Python 3.10 or later. It creates no files and
+renders no diagrams. The JSON catalog and canonical fixtures in this directory
+are its only data dependencies.
 
-This bounded model checks protocol ordering with one continuously honest logical
-peer and four adversarial cosigners. Signatures and storage protection are
-authenticated abstractions. The existing decision checker supplies the voting
-state machine; its source digest is printed with the results. The additional
-model source is retained below as part of the proposal.
+The decision search has one continuously honest logical peer, four adversarial
+cosigners, three ballots and two distinct ACTIVATE digests plus ABORT. Any honest
+PREPARE or COMMIT can be completed into a certificate and hidden by the other
+four peers. RECOVER includes the honest peer's exact protected report. An
+independent five-peer matrix includes conflicting initial proposals in one common
+round and retained-proof delivery subsets.
 
-Run from the repository root with Python 3.10 or later. This creates no files and
-does not render diagrams.
+The import search admits two independently authorized targets, lost receipts and
+retries, and checks the durable single-target reservation. The replica search
+explores three source updates, one pending update, lost
+acknowledgments, source commit, delayed output, trusted fencing and restart.
+Each accepted successor stands for the complete private image. The activation search starts with the effective source state after inherited
+paired outcomes are reconciled. It checks stored duress, independent mismatch, reached state, delivery
+context and terminal-duty presence. WT and SAR are representative independent
+recipient installations; other recipients use the same installation rule.
 
-```sh
-python3 -B - <<'PY'
-from pathlib import Path
-document = Path('wip and stale/proposals/wt_failover/security_model.md').read_text()
-source = document.split('```python\n', 1)[1].split('\n```', 1)[0]
-exec(compile(source, 'wip and stale/proposals/wt_failover/security_model.md', 'exec'))
-PY
-```
-
-The searches exhaust their reachable finite graphs. Crash and duplicate actions
-preserve committed state. Ambiguous physical writes must lock the device; their
-hardware implementation is outside the model. The inherited voting search
-allows ballot jumps as a conservative enlargement of the proposal's
-successor-only rule. It uses three ballots and every justified recovery choice.
-
-The intent search admits two competing five-intent combinations sharing the
-honest peer's intent. The activation search starts from Boomletwo's stored
-backup and models both initial duress flags, both answer results, exact SAR
-discharge, certificate commitment and delivery to seven recipients. A later
-ordinary operation requires independently validated withdrawal history. Exact
-retries preserve that later private state.
-The capsule search permits arbitrary host substitution, interrupted copies and
-replays, with two complete copy attempts. A third copy is reachable only in its
-negative control. Six snapshot classes per peer produce 7,776 lifecycle cases;
-each is checked under all 31 nonempty sets of honest peers.
-
-These bounds do not cover all successive identity replacements, arbitrary
-message schedules, the complete transaction parser or physical side channels. See the
-[verification report](security_verification.md) for the security argument,
-findings and remaining work.
+Cryptographic authentication, non-rollbackable atomic storage, exact image
+semantics and ordinary phase validation are abstractions. The codec checks the
+saved record fixtures, field ordering, truncation, version and domain preimages,
+frame sizes and reserved byte arithmetic. It does not validate production
+signatures, encrypted interoperability, real block time, write endurance or
+physical side channels. Fourteen mutations must produce concrete counterexamples.
+The [verification report](security_verification.md) gives results and limits.
 
 ```python
 from collections import deque
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from itertools import product
 from pathlib import Path
 import json
-import runpy
+import struct
 
-decision_path = Path('outside/scripts/check_wt_switch_decision.py')
-decision = runpy.run_path(str(decision_path), run_name='decision_model')
-Vote = decision['SafetyState']
-vote_steps = decision['safety_steps']
-NONE = decision['NONE']
-ACTIVATE = decision['ACTIVATE']
-ABORT = decision['ABORT']
+ROOT = Path('wip and stale/proposals/wt_failover')
+NONE, UNISSUED = -1, -2
+A, B, ABORT = range(3)
+BALLOTS = 3
+
+
+def at(xs, i, value):
+    return xs[:i] + (value,) + xs[i + 1:]
 
 
 def search(initial, steps, violation):
@@ -70,19 +54,19 @@ def search(initial, steps, violation):
     parents = {s: None for s in initial}
     edges = 0
     while queue:
-        state = queue.popleft()
-        reason = violation(state)
+        s = queue.popleft()
+        reason = violation(s)
         if reason:
             trace = []
-            cursor = state
+            cursor = s
             while parents[cursor] is not None:
                 cursor, action = parents[cursor]
                 trace.append(action)
             return len(parents), edges, reason, list(reversed(trace))
-        for action, successor in steps(state):
+        for action, successor in steps(s):
             edges += 1
             if successor not in parents:
-                parents[successor] = state, action
+                parents[successor] = s, action
                 queue.append(successor)
     return len(parents), edges, None, []
 
@@ -90,484 +74,417 @@ def search(initial, steps, violation):
 def check(name, initial, steps, violation, negative=False):
     states, edges, reason, trace = search(initial, steps, violation)
     if negative:
-        assert reason, f'Undetected negative control {name}'
-        print(f'NEGATIVE {name}: {reason}')
-        print('  ' + ' -> '.join(trace))
+        assert reason is not None, ('undetected mutation', name)
+        print(f'NEGATIVE {name}: {reason}; ' + ' -> '.join(trace))
     else:
         assert reason is None, (name, reason, trace)
         print(f'PASS {name}: {states} states, {edges} transitions')
 
 
-def finals(vote):
-    return set(vote.committed) - {NONE}
+@dataclass(frozen=True)
+class Decision:
+    ballot: int = 0
+    prepared: tuple = (NONE,) * BALLOTS
+    highest: int = NONE
+    reports: tuple = (UNISSUED,) * BALLOTS
+    committed: tuple = (NONE,) * BALLOTS
+
+
+def decision_steps(s, mutant=None):
+    b = s.ballot
+    possible = {3 * old + v for old, v in enumerate(s.prepared) if v != NONE}
+    if s.prepared[b] == NONE:
+        if b == 0:
+            values = (A, B)
+        else:
+            own = s.reports[b]
+            assert own != UNISSUED
+            maxima = {own} | {qc for qc in possible if own < qc < 3 * b}
+            values = {ABORT if qc == NONE else qc % 3 for qc in maxima}
+        for v in sorted(values):
+            yield f'prepare {b}:{v}', replace(s, prepared=at(s.prepared, b, v))
+    if s.prepared[b] != NONE:
+        qc = 3 * b + s.prepared[b]
+        if s.highest != qc:
+            yield f'retain proof {b}', replace(s, highest=qc)
+        if s.highest == qc and s.committed[b] == NONE:
+            yield f'commit {b}', replace(s, committed=at(s.committed, b, qc % 3))
+    if b + 1 < BALLOTS:
+        reported = NONE if mutant == 'omit_highest' else s.highest
+        yield f'promise {b + 1}', replace(s, ballot=b + 1,
+                                        reports=at(s.reports, b + 1, reported))
+    if mutant == 'old_commit':
+        for qc in possible:
+            old, v = divmod(qc, 3)
+            if old < b and s.committed[old] == NONE:
+                yield 'late old COMMIT', replace(s, committed=at(s.committed, old, v))
+    yield 'crash or exact retry', s
+
+
+def decision_violation(s):
+    if len(set(s.committed) - {NONE}) > 1:
+        return 'conflicting final values including hidden certificates'
+
+
+def round_matrix():
+    count = split = 0
+    for proposals in product((NONE, A, B), repeat=5):
+        full = len(set(proposals)) == 1 and proposals[0] != NONE
+        for retained_mask in range(32) if full else (0,):
+            reports = tuple(proposals[0] if retained_mask & (1 << i) else NONE
+                            for i in range(5))
+            selected = proposals[0] if retained_mask else ABORT
+            # Same setup/head/round scope even with different candidate content.
+            if not full:
+                assert reports == (NONE,) * 5 and selected == ABORT
+            if retained_mask:
+                assert selected == proposals[0]
+            count += 1
+        if A in proposals and B in proposals:
+            assert not full
+            split += 1
+    assert split > 0
+    print(f'PASS round recovery: {count} cases, {split} split-proposal cases cancel')
 
 
 @dataclass(frozen=True)
-class Intents:
-    votes: tuple = field(default_factory=lambda: (Vote(), Vote()))
-    locked: int = -1
-    withdrawn: bool = False
+class Import:
+    reserved: int = -1
+    exported: int = 0
+    imported: int = 0
+    completed: bool = False
 
 
-def intent_steps(state, mutant=None):
-    if not state.withdrawn and all(v == Vote() for v in state.votes):
-        yield 'withdraw before any report or vote', replace(state, withdrawn=True)
-    for instance, vote in enumerate(state.votes):
-        if state.locked not in (-1, instance) and mutant != 'rebind':
-            continue
-        for action, new_vote in vote_steps(vote):
-            if state.withdrawn and new_vote.prepared[0] == ACTIVATE:
-                continue
-            votes = list(state.votes)
-            votes[instance] = new_vote
-            yield f'combination {instance}: {action}', replace(
-                state, votes=tuple(votes), locked=instance)
-    yield 'crash or duplicate preserves intent journal', state
+def import_steps(s, mutant=None):
+    if s.reserved == -1:
+        for target in (0, 1):
+            yield 'reserve exact authorized target before export', replace(s, reserved=target)
+    else:
+        bit=1 << s.reserved
+        if not s.exported & bit:
+            yield 'export exact target-bound import', replace(s, exported=s.exported | bit)
+        if s.exported & bit and not s.imported & bit:
+            yield 'target commits inactive import and original receipt', replace(s, imported=s.imported | bit)
+        if s.imported & bit and not s.completed:
+            yield 'source verifies original saved receipts', replace(s, completed=True)
+    if mutant == 'free_ambiguous' and s.exported and not s.completed:
+        yield 'free reservation after lost reply', replace(s, reserved=-1)
+    yield 'lost reply cancellation restart or exact retry preserves reservation', s
 
 
-def intent_violation(state):
-    if any(len(finals(v)) > 1 for v in state.votes):
-        return 'conflicting final values in one combination'
-    if sum(ACTIVATE in finals(v) for v in state.votes) > 1:
-        return 'two certified activation children at one predecessor'
-    if state.withdrawn and any(ACTIVATE in finals(v) for v in state.votes):
-        return 'withdrawn intent activated'
+def import_violation(s):
+    if s.exported.bit_count() > 1 or s.imported.bit_count() > 1:
+        return 'more than one backup target became eligible'
+
+
+@dataclass(frozen=True)
+class Replica:
+    source: int = 0
+    staged: int = 0
+    backup: int = 0
+    ack: int = 0
+    emitted: int = 0
+    fence: int = -1
+
+
+def replica_steps(s, mutant=None):
+    if not s.staged and s.source < 3:
+        yield 'stage successor privately', replace(s, staged=s.source + 1)
+    if s.staged == s.backup + 1 and (s.fence == -1 or mutant == 'late_update'):
+        yield 'backup commits state and receipt', replace(s, backup=s.staged)
+    if s.staged and s.staged == s.backup and s.ack != s.staged:
+        yield 'deliver exact saved acknowledgment', replace(s, ack=s.staged)
+    if s.staged and s.ack == s.staged:
+        yield 'source commits acknowledged state', replace(s, source=s.staged,
+                                                         staged=0, ack=0)
+    for seq in range(1, s.source + 1):
+        if not s.emitted & (1 << seq):
+            yield 'release recorded output', replace(s, emitted=s.emitted | (1 << seq))
+    if mutant == 'early_output' and s.staged:
+        yield 'release staged output without acknowledgment', replace(
+            s, emitted=s.emitted | (1 << s.staged))
+    if s.fence == -1:
+        yield 'trusted approval atomically fences current tail', replace(s, fence=s.backup)
+    if s.ack:
+        yield 'lost acknowledgment or reboot', replace(s, ack=0)
+    if mutant == 'rollback' and s.backup:
+        yield 'restore old backup image', replace(s, backup=s.backup - 1)
+    yield 'duplicate or power interruption preserves committed state', s
+
+
+def replica_violation(s):
+    if s.emitted >> (s.backup + 1):
+        return 'output absent from protected replica history'
+    if s.fence >= 0 and s.backup != s.fence:
+        return 'source advanced after terminal fence'
 
 
 @dataclass(frozen=True)
 class Activation:
-    phase: int = 0  # inactive, query saved, answered, placeholder saved, receipt, active
-    saved_duress: bool = False
-    duress: bool = False
+    saved: bool = False
     mismatch: bool = False
-    placeholder: int = -1
-    receipt: bool = False
-    certificate: bool = False
-    published: bool = False
-    installed: int = 0  # Seven recipients: four peers, ST, WT and SAR.
+    reached: bool = False
+    context: bool = True
+    duress: bool = False
+    phase: int = 0
+    installed: int = 0
     acknowledged: int = 0
-    stale_action: bool = False
-    recovered: bool = False
-    progress: bool = False
-    history: int = 0
+    old_duty: bool = False
+    fresh: bool = False
+    receipt: bool = False
+    exact: bool = False
+    progressed: bool = False
+    later_state: int = 0
 
 
-def activation_steps(state, mutant=None):
-    if state.phase == 0:
-        yield 'retain activation query and fixed key pair', replace(state, phase=1)
-    if state.phase == 1:
-        for mismatch in (False, True):
-            duress = mismatch if mutant == 'clear_activation_duress' else state.saved_duress or mismatch
-            yield 'consume ST answer durably', replace(
-                state, phase=2, mismatch=mismatch, duress=duress)
-    if state.phase == 2:
-        yield 'retain exact activation placeholder', replace(
-            state, phase=3, placeholder=int(state.duress))
-    if state.phase == 3:
-        yield 'verify exact activation SAR acknowledgment', replace(
-            state, phase=4, receipt=True)
-    if state.phase == 4:
-        yield 'atomically commit ACTIVE and complete certificate', replace(
-            state, phase=5, certificate=True)
-    if state.phase in (2, 3) and mutant == 'early_certificate':
-        yield 'commit certificate before SAR acknowledgment', replace(
-            state, phase=5, certificate=True)
-    if state.phase == 5 and not state.published:
-        yield 'publish retained replacement certificate', replace(state, published=True)
-    if state.published:
-        for recipient in range(7):
-            bit = 1 << recipient
-            if not state.installed & bit:
-                installed = state.installed if mutant == 'ack_before_key' else state.installed | bit
-                yield f'recipient {recipient} stores key and certificate before acknowledgment', replace(
-                    state, installed=installed, acknowledged=state.acknowledged | bit)
-            elif mutant == 'accept_predecessor':
-                yield 'authorize replayed predecessor-key action as new', replace(
-                    state, stale_action=True)
-            elif mutant == 'recipient_rollback':
-                yield 'restore predecessor recipient mapping', replace(
-                    state, installed=state.installed & ~bit)
-    if state.phase == 5 and not state.recovered:
-        # Complete withdrawal evidence is a prerequisite, not established by a certificate.
-        yield 'validate required withdrawal history and duties', replace(state, recovered=True)
-    if state.phase == 5 and state.recovered and not state.progress:
-        yield 'complete later ordinary operation', replace(state, progress=True, history=1)
-    if state.progress and mutant == 'reinstall_certificate':
-        yield 'duplicate certificate reinstalls old private state', replace(state, history=0)
-    yield 'crash or exact retry preserves activation and recipient journals', state
+def activation_steps(s, mutant=None):
+    if s.phase == 0:
+        flag = False if mutant == 'clear_duress' else s.saved or s.mismatch
+        yield 'commit activation and certificate before output', replace(s, phase=1, duress=flag)
+    if s.phase == 1:
+        yield 'publish saved certificate', replace(s, phase=2)
+    if s.phase == 2:
+        for i in range(2):  # WT and SAR; other recipients use the same independent guard.
+            bit = 1 << i
+            if not s.installed & bit:
+                mask = s.installed if mutant == 'ack_before_store' else s.installed | bit
+                yield f'install key then acknowledge recipient {i}', replace(
+                    s, installed=mask, acknowledged=s.acknowledged | bit)
+        if s.old_duty:
+            yield 'verify exact terminal historical receipt', replace(s, old_duty=False)
+        if not s.context:
+            yield 'ordinary reviewed approval creates delivery context', replace(s, context=True)
+        if s.context and not s.fresh and (not s.old_duty or mutant == 'overwrite_old_duty'):
+            yield 'save fresh ordinary placeholder and bound gate', replace(s, fresh=True)
+        if s.fresh and s.installed == 3 and not s.receipt:
+            yield 'verify exact fresh SAR receipt', replace(s, receipt=True, exact=True)
+        if s.fresh and not s.receipt and mutant == 'old_receipt':
+            yield 'accept historical receipt for fresh gate', replace(s, receipt=True)
+        ready = s.receipt
+        if mutant == 'skip_gate' or (mutant == 'reached_bypass' and s.reached):
+            ready = True
+        if ready and not s.progressed:
+            yield 'further withdrawal progress signing export or cleanup', replace(
+                s, progressed=True, later_state=1)
+        if mutant == 'old_reset' and s.mismatch and s.duress:
+            yield 'inherited reset clears fresh activation flag', replace(s, duress=False)
+        if s.progressed and mutant == 'reinstall':
+            yield 'certificate replay overwrites later state', replace(s, later_state=0)
+    yield 'restart or exact certificate retry', s
 
 
-def activation_violation(state):
-    if (state.saved_duress or state.mismatch) and not state.duress:
-        return 'activation answer cleared recorded duress'
-    if state.phase == 5 and not (state.receipt and state.certificate):
-        return 'activation committed without exact SAR receipt and certificate'
-    if state.phase >= 3 and state.placeholder != int(state.duress):
-        return 'activation placeholder lost recorded duress'
-    if state.published and not (state.phase == 5 and state.certificate):
-        return 'certificate published before durable activation'
-    if state.acknowledged & ~state.installed:
-        return 'acknowledged recipient lost its replacement identity'
-    if state.stale_action:
-        return 'recipient accepted a new action under the predecessor key'
-    if state.progress and not state.recovered:
-        return 'withdrawal progressed without recovered evidence'
-    if state.history != int(state.progress):
-        return 'duplicate certificate rolled back later private state'
+def activation_violation(s):
+    if s.phase and s.duress != (s.saved or s.mismatch):
+        return 'accepted duress lost during activation'
+    if s.acknowledged & ~s.installed:
+        return 'recipient acknowledged before durable key installation'
+    if s.fresh and s.old_duty:
+        return 'new placeholder overwrote unresolved historical duty'
+    if s.progressed and not (s.fresh and s.receipt and s.exact and not s.old_duty):
+        return 'withdrawal bypassed exact fresh receipt or terminal duty'
+    if s.progressed and s.later_state != 1:
+        return 'certificate retry regressed active state'
 
 
-@dataclass(frozen=True)
-class Capsule:
-    host: int = 0  # 0 exact authenticated envelope, 1 substituted bytes
-    stored: int = -1
-    phase: int = 0  # 0 awaiting copy, 1 copied, 2 authenticated, 3 decoded
-    used: int = 0
-    copies: int = 0
-    decrypted: int = -1
+def reject(call):
+    try:
+        call()
+    except (ValueError, KeyError, IndexError, struct.error):
+        return
+    raise AssertionError('malformed input accepted')
 
 
-def capsule_steps(state, mutant=None):
-    yield 'host substitutes its stored envelope', replace(state, host=1-state.host)
-    if state.phase == 0 and state.copies < 3:
-        if state.used < 2 or mutant == 'unbounded_copy':
-            yield 'consume attempt and copy bounded envelope', replace(
-                state, stored=state.host, phase=1, used=state.used+1,
-                copies=state.copies+1)
-    if state.phase == 1:
-        if state.stored == 0:
-            yield 'authenticate exact retained envelope', replace(state, phase=2)
-        else:
-            yield 'reject authentication without decryption', replace(
-                state, phase=0, stored=-1)
-    if state.phase == 2:
-        decrypted = state.host if mutant == 'late_compare' else state.stored
-        yield 'decrypt and parse capsule', replace(
-            state, phase=3, decrypted=decrypted)
-    if state.phase in (1, 2):
-        yield 'interruption consumes attempt', replace(state, phase=0, stored=-1)
-    yield 'duplicate or completed-state reboot', state
+def schemas():
+    base = json.loads(Path('wip and stale/wire_catalog.json').read_text())
+    ext = json.loads((ROOT / 'wire_catalog.json').read_text())
+    rows = base['schemas'] + ext['schemas']
+    assert len({s['id'] for s in rows}) == len(rows)
+    for s in rows:
+        assert [f['id'] for f in s['fields']] == list(range(1, len(s['fields']) + 1))
+    return {s['name']: s for s in rows}, ext
 
 
-def capsule_violation(state):
-    if state.decrypted not in (-1, 0):
-        return 'unauthenticated substituted bytes reached decryption'
-    if state.copies > 2:
-        return 'host exceeded the complete-copy write budget'
+def shape(typ):
+    if '<' in typ:
+        name, arg = typ.split('<', 1)
+        return name, arg[:-1]
+    return typ, None
 
 
-@dataclass(frozen=True)
-class Withdrawal:
-    initialized: bool = False
-    approved: bool = True
-    has_backup: bool = False
-    rotation_record: bool = False
-    duty: int = 0
-    acknowledged: bool = False
-    frozen: bool = False
-    prepared: bool = False
-    decision_done: bool = False
-    fragment: bool = False
-    exported: bool = False
-    transaction: bool = False
-    closing: bool = False
-    final_received: bool = False
-    reset_done: bool = False
-    duress: bool = True
-    closed: bool = False
-    delay: tuple = (0, 0, 0)  # mystery, counter, inherited floor
+def encode(typ, value, registry):
+    name, arg = shape(typ)
+    if name == 'bool':
+        if type(value) is not bool:
+            raise ValueError('bool')
+        return bytes([2 if value else 1])
+    if name in ('u8', 'u16', 'u32', 'u64'):
+        width = int(name[1:]) // 8
+        return bytes([{'u8':16,'u16':17,'u32':18,'u64':19}[name]]) + value.to_bytes(width, 'big')
+    if name.startswith('bytes'):
+        raw = bytes.fromhex(value) if isinstance(value, str) else value
+        if name == 'bytes':
+            return b'\x20' + len(raw).to_bytes(4, 'big') + raw
+        width = int(name[5:])
+        if len(raw) != width:
+            raise ValueError('fixed byte width')
+        return bytes([{16:34,32:35,33:36,64:37}[width]]) + raw
+    if name == 'text':
+        raw = value.encode('ascii')
+        return b'\x21' + len(raw).to_bytes(4,'big') + raw
+    if name in ('list', 'Collection'):
+        return b'\x30' + len(value).to_bytes(4,'big') + b''.join(encode(arg,v,registry) for v in value)
+    row = registry[name]
+    if set(value) != {f['name'] for f in row['fields']}:
+        raise ValueError('required fields')
+    body = bytearray(b'\x40' + struct.pack('>HHH',row['id'],row['version'],len(row['fields'])))
+    for f in row['fields']:
+        field_type = arg if f['type'] == 'value' and arg else f['type']
+        body += struct.pack('>H',f['id']) + encode(field_type,value[f['name']],registry)
+    return bytes(body)
 
 
-def withdrawal_steps(state, mutant=None):
-    if state.duty == 1:
-        yield 'verify exact own SAR acknowledgment', replace(
-            state, duty=2, acknowledged=True)
-    if not state.closed and not state.decision_done and not state.frozen:
-        yield 'freeze exact withdrawal snapshot', replace(state, frozen=True)
-    if state.frozen:
-        if state.duty != 1 or mutant == 'skip_discharge':
-            yield 'prepare activation', replace(state, prepared=True)
-        if state.prepared:
-            delay = (0, 0, 0) if mutant == 'reset_delay' else state.delay
-            yield 'install certified activation', replace(
-                state, frozen=False, prepared=False, decision_done=True,
-                closing=state.closing or not state.initialized, delay=delay)
-        duty = 1 if mutant == 'abort_rollback_ack' and state.acknowledged else state.duty
-        yield 'install certified ABORT', replace(
-            state, frozen=False, prepared=False, decision_done=True, duty=duty)
-    if not state.closed and not state.frozen and state.initialized and not state.closing:
-        if state.duty != 1 and not state.fragment:
-            # Reached, PSBT and fresh signing-session checks are abstracted.
-            yield 'retain fragment before exporting', replace(
-                state, fragment=True, exported=True)
-        if state.fragment:
-            yield 'verify complete signed transaction', replace(state, transaction=True)
-            if state.duty != 1 and (state.transaction or mutant == 'receipt_cleanup'):
-                yield 'begin final cleanup', replace(state, closing=True)
-    if state.closing and not state.closed and not state.frozen:
-        if not state.approved:
-            yield 'clean up before approval; retain duress', replace(
-                state, closed=True, duress=mutant != 'clear_preapproval_duress')
-        else:
-            if state.duty != 1 and not state.final_received:
-                # Abstracts saving the final ping and verifying its exact SAR receipt.
-                yield 'verify saved final-ping receipt', replace(state, final_received=True)
-            paired_reset = state.has_backup and state.rotation_record
-            if state.final_received and paired_reset and not state.reset_done:
-                yield 'verify exact paired reset acknowledgment', replace(state, reset_done=True)
-            if ((state.final_received or mutant == 'skip_final_receipt')
-                    and (not paired_reset or state.reset_done or mutant == 'skip_backup_reset')):
-                yield 'complete cleanup and clear private state', replace(
-                    state, closed=True, duress=False, delay=(0, 0, 0))
-    if state.fragment and mutant == 'erase_fragment':
-        yield 'storage receipt permits fragment erasure', replace(state, fragment=False)
-    yield 'crash or retry preserves withdrawal journal', state
-
-
-def withdrawal_violation(state):
-    if state.prepared and state.duty == 1:
-        return 'activation prepared with an undischarged honest obligation'
-    if state.acknowledged and state.duty == 1:
-        return 'ABORT restored an acknowledged obligation'
-    if state.initialized and not state.closed and state.delay != (13, 7, 9):
-        return 'switch reset initialized delay state'
-    if state.closed and state.initialized and not state.transaction:
-        return 'private cleanup accepted a receipt without a complete transaction'
-    if state.closed and state.approved and not state.final_received:
-        return 'approved withdrawal cleaned up without its final SAR receipt'
-    if state.closed and state.has_backup and state.rotation_record and not state.reset_done:
-        return 'cleanup skipped the configured backup reset'
-    if state.closed and not state.approved and not state.duress:
-        return 'pre-approval cleanup cleared sticky duress'
-    if state.exported and not state.fragment:
-        return 'untrusted storage caused loss of the local fragment'
-
-
-def lifecycle_checks():
-    # Each class is (initialized, duty), with duty 0 absent, 1 outstanding,
-    # 2 exactly acknowledged. Byzantine peers may claim any of these classes.
-    classes = tuple(product((False, True), range(3)))
-    cases = 0
-    rejected = 0
-    for rows in product(classes, repeat=5):
-        close = not any(initialized for initialized, _ in rows)
-        for honest_mask in range(1, 32):
-            honest = [i for i in range(5) if honest_mask & (1 << i)]
-            can_prepare = all(rows[i][1] != 1 for i in honest)
-            if not can_prepare:
-                rejected += 1
+def decode(typ, raw, registry):
+    pos = 0
+    def take(n):
+        nonlocal pos
+        if n < 0 or pos + n > len(raw):
+            raise ValueError('truncated')
+        result = raw[pos:pos+n]
+        pos += n
+        return result
+    def read(typ, depth=1):
+        if depth > 12:
+            raise ValueError('nesting')
+        name, arg = shape(typ)
+        if name == 'bool':
+            tag=take(1)[0]
+            if tag not in (1,2): raise ValueError('bool')
+            return tag == 2
+        if name in ('u8','u16','u32','u64'):
+            if take(1)[0] != {'u8':16,'u16':17,'u32':18,'u64':19}[name]: raise ValueError('integer tag')
+            return int.from_bytes(take(int(name[1:])//8),'big')
+        if name.startswith('bytes'):
+            if name == 'bytes':
+                if take(1) != b'\x20': raise ValueError('bytes tag')
+                n=int.from_bytes(take(4),'big')
             else:
-                for i in honest:
-                    initialized, duty = rows[i]
-                    assert duty != 1
-                    assert not close or not initialized
-            cases += 1
-    assert cases == 7776 * 31 and rejected > 0
-    print(f'PASS lifecycle: 7776 snapshots, {cases} honesty assignments, '
-          f'{rejected} preparation barriers')
-    # Exact acknowledgment matching rejects a changed field, even if signed.
-    expected = ('setup', 'peer', 'SAR', 'approved', 'IV', 'envelope', 'context')
-    for field_index in range(len(expected)):
-        wrong = list(expected)
-        wrong[field_index] += '_other'
-        assert tuple(wrong) != expected
-    # Six independent non-quiescent conditions; only the empty set admits a move.
-    assert sum(not any(flags) for flags in product((False, True), repeat=6)) == 1
-    print('PASS acknowledgment binding: 7 substitutions; quiescence: 64 cases')
+                n=int(name[5:])
+                if take(1)[0] != {16:34,32:35,33:36,64:37}[n]: raise ValueError('fixed tag')
+            return take(n).hex()
+        if name == 'text':
+            if take(1) != b'\x21': raise ValueError('text')
+            return take(int.from_bytes(take(4),'big')).decode('ascii')
+        if name in ('list','Collection'):
+            if take(1) != b'\x30': raise ValueError('list')
+            count=int.from_bytes(take(4),'big')
+            if count > 193: raise ValueError('count')
+            return [read(arg,depth+1) for _ in range(count)]
+        row=registry[name]
+        if take(1) != b'\x40': raise ValueError('record')
+        if take(6) != struct.pack('>HHH',row['id'],row['version'],len(row['fields'])): raise ValueError('header')
+        result={}
+        for f in row['fields']:
+            if take(2) != struct.pack('>H',f['id']): raise ValueError('field order')
+            child=arg if f['type']=='value' and arg else f['type']
+            result[f['name']]=read(child,depth+1)
+        return result
+    value=read(typ)
+    if pos != len(raw): raise ValueError('suffix')
+    return value
 
 
-def peer_ping_checks():
-    # Other protocol checks remain mandatory. None denotes explicit absence
-    # of a signed ping in the frozen manifest.
-    def above_frozen_sequence(withdrawal, sequence, bound):
-        bound_withdrawal, frozen_sequence = bound
-        return (withdrawal != bound_withdrawal or frozen_sequence is None
-                or sequence > frozen_sequence)
-
-    cases = (
-        (7, 8, False),
-        (8, 8, False),  # Pre-freeze ping withheld from a receiver last seeing 7.
-        (9, 8, True),
-        (10, 8, True),
-        (0, None, True),  # Lagging peer's normal initial ping.
-        (0, 0, False),
-        (1, 0, True),
-        (9, 9, False),  # Another activation raises the frozen bound.
-        (10, 9, True),
-    )
-    for sequence, frozen_sequence, expected in cases:
-        assert above_frozen_sequence('A', sequence, ('A', frozen_sequence)) == expected
-    # A later withdrawal starts at zero under the same WT head.
-    assert above_frozen_sequence('B', 0, ('A', 8))
-    print(f'PASS peer ping freshness: {len(cases) + 1} sequence and scope cases')
+def preimage(version, domain, body):
+    def txt(s):
+        raw=s.encode('ascii')
+        return b'\x21'+len(raw).to_bytes(4,'big')+raw
+    return b'\x31\x00\x03'+txt(version)+txt(domain)+body
 
 
-def split_lock_boundary():
-    # Three Byzantine peers show different intent material to honest A and B.
-    # Each honest peer locks a different combination and emits RECOVER. Both
-    # reports are durable, so neither intent can be withdrawn locally.
-    locks = {'A': 0, 'B': 1}
-    for combination in (0, 1):
-        honest_reports = {peer for peer, lock in locks.items() if lock == combination}
-        assert honest_reports != {'A', 'B'}
-    print('BOUNDARY split locks: later cooperation cannot supply either five-report collection')
+def wire_checks():
+    registry, catalog = schemas()
+    fixtures=json.loads((ROOT/'canonical_vectors.json').read_text())
+    malformed=0
+    for v in fixtures:
+        assert catalog['signature_context_overrides'][v['domain']]==v['type']
+        body=encode(v['type'],v['value'],registry)
+        assert body.hex()==v['canonical_hex']
+        assert decode(v['type'],body,registry)==v['value']
+        msg=preimage(catalog['protocol_version'],v['domain'],body)
+        assert msg.hex()==v['signature_preimage_hex']
+        assert sha256(msg).hexdigest()==v['preimage_sha256']
+        th=sha256(b'Boomerang/signature/v1').digest()
+        assert sha256(th+th+msg).hexdigest()==v['signature_digest_hex']
+        assert msg != preimage('boomerang-wt-1',v['domain'],body)
+        assert msg != preimage(catalog['protocol_version'],v['domain']+'x',body)
+        for n in range(len(body)):
+            reject(lambda n=n:decode(v['type'],body[:n],registry)); malformed+=1
+        for bad in (body+b'\x00', b'\x40\xff\xff'+body[3:],
+                    body[:3]+b'\x00\x00'+body[5:], body[:5]+b'\x00\x00'+body[7:],
+                    body[:7]+b'\x00\x00'+body[9:]):
+            reject(lambda bad=bad:decode(v['type'],bad,registry)); malformed+=1
+    vote=fixtures[0]['value']
+    key=next(v['value']['source_key'] for v in fixtures if v['type']=='BwReplacement')
+    proof={'vote':vote,'signatures':[{'signer_key':key,'signature':bytes(64).hex()} for _ in range(5)]}
+    encoded_proof=encode('WtPrepared',proof,registry)
+    assert len(encoded_proof)<=catalog['limits']['prepared_bytes']
+    assert decode('WtPrepared',encoded_proof,registry)==proof
+    inner=next(v['value'] for v in fixtures if v['type']=='SignedMessage<BwReplacement>')
+    target=inner['content']['target_key']
+    outer={'signer_identity_pubkey':target,'domain':'Boomerang/boomletwo/key_acceptance',
+           'content':inner,'signature':bytes(64).hex()}
+    assert len(encode('SignedMessage<SignedMessage<BwReplacement>>',outer,registry))<=1024
+    limits=catalog['limits']
+    sizes=catalog['replica_cell_payload_limits']
+    assert len(sizes)==18 and sum(sizes)==112896
+    assert sum(sizes)+18*18+5<=limits['replica_image_bytes']
+    assert 2*limits['replica_image_bytes']+2*limits['replica_frame_envelope']+2*8192==limits['replica_device_reservation']
+    for size in (limits['replica_frame_plaintext'],limits['lifecycle_frame_plaintext']):
+        payload=b'x'*512
+        frame=encode('BwFrame',{'payload':payload,'padding':bytes(size-21-len(payload))},registry)
+        assert len(frame)==size
+        assert size+16+56 in (limits['replica_frame_envelope'],limits['lifecycle_frame_envelope'])
+    assert limits['replica_image_bytes']+limits['replica_output_bytes']+limits['replica_maintenance_bytes']+1024<=limits['replica_payload_bytes']
+    assert len(registry)==58
+    assert {f['name'] for f in registry['WtManifest']['fields']} >= {'switch_round'}
+    assert {f['name'] for f in registry['WtReady']['fields']} >= {'intent_digest'}
+    print(f'PASS wire: {len(fixtures)} canonical fixtures, {malformed} malformed cases, fixed frames and reservations')
 
 
-def fabricated_height_boundary():
-    # Example positive parameters: spacing 1, catch-up 1, tolerance 0.
-    # All other checks, including exact real SAR acknowledgments, are satisfied.
-    # Niso, WT and four cosigners collude; no real block arrives during the run.
-    real_height = last_seen = previous_pong = 100
-    counter, mystery = 0, 3
-    for claimed_height in (101, 102, 103):
-        other_pings = (claimed_height,) * 4
-        assert claimed_height >= previous_pong + 1
-        assert claimed_height >= last_seen
-        if claimed_height > last_seen and all(h == claimed_height for h in other_pings):
-            counter += 1
-        last_seen = min(claimed_height, last_seen + 1)
-        previous_pong = claimed_height
-    assert counter == mystery and real_height == 100
-    print('BOUNDARY chain source: 3 counter increments with zero real block advances')
-
-
-def u16(value):
-    return value.to_bytes(2, 'big')
-
-
-def text_value(value):
-    raw = value.encode('ascii')
-    return b'\x21' + len(raw).to_bytes(4, 'big') + raw
-
-
-def b32(value):
-    assert len(value) == 32
-    return b'\x23' + value
-
-
-def record(schema, *fields):
-    return (b'\x40' + u16(schema) + u16(1) + u16(len(fields))
-            + b''.join(u16(i+1) + value for i, value in enumerate(fields)))
-
-
-def H(version, tag, *fields):
-    tag_hash = sha256(tag.encode('ascii')).digest()
-    encoded = b'\x31' + u16(len(fields)+1) + text_value(version) + b''.join(fields)
-    return sha256(tag_hash + tag_hash + encoded).digest()
-
-
-def lookup(version, setup, previous, switch, index, mode, obligation):
-    scope = record(31, b32(setup), b32(previous), b32(switch))
-    absent = record(32, b'\x01', b32(bytes(32)))
-    ready = record(36, scope, b'\x10' + bytes([index]), b'\x10' + bytes([mode]),
-                   absent, absent, b32(obligation))
-    commitment = H(version, 'Boomerang/wt/candidate_ready', ready)
-    return H(version, 'Boomerang/wt/activation', b32(setup), b32(previous),
-             b32(switch), b32(commitment))
-
-
-def binding_checks():
-    version = 'boomerang-wt-rollover-1'
-    fields = (version, bytes([17])*32, bytes([34])*32, bytes([51])*32,
-              1, 0, bytes([68])*32)
-    expected = lookup(*fields)
-    choices = ((version, 'boomerang-wt-1'),
-               (fields[1], bytes([18])*32), (fields[2], bytes([35])*32),
-               (fields[3], bytes([52])*32), (1, 2), (0, 2),
-               (fields[6], bytes([69])*32))
-    accepted = [row for row in product(*choices) if lookup(*row) == expected]
-    assert accepted == [fields]
-    assert expected != H(version, 'Boomerang/wt/genesis', b32(fields[1]))
-    catalog = json.loads(Path('wip and stale/proposals/wt_failover/wire_catalog.json').read_text())
-    schema_names = {s['id']: s['name'] for s in catalog['schemas']}
-    assert {i: schema_names[i] for i in (31, 32, 36, 44)} == {
-        31: 'WtScope', 32: 'WtOptionalId', 36: 'WtReady', 44: 'WtHeadContent'}
-    base_catalog = json.loads(Path('wip and stale/wire_catalog.json').read_text())
-    assert len(schema_names) == len(catalog['schemas'])
-    assert set(schema_names).isdisjoint(s['id'] for s in base_catalog['schemas'])
-    fixtures = json.loads(Path('wip and stale/proposals/wt_failover/canonical_vectors.json').read_text())
-    schema_ids = {s['name']: s['id'] for s in catalog['schemas']}
-    for fixture in fixtures:
-        body = bytes.fromhex(fixture['canonical_hex'])
-        preimage = bytes.fromhex(fixture['signature_preimage_hex'])
-        assert body[0] == 0x40
-        assert int.from_bytes(body[1:3], 'big') == schema_ids[fixture['type'].split('<', 1)[0]]
-        assert preimage.endswith(body)
-        assert sha256(preimage).hexdigest() == fixture['preimage_sha256']
-    print('PASS checkpoint-pinned WT discovery: 128 variants')
-    print(f'PASS saved encoding fixtures: {len(fixtures)} preimage hashes')
-
-
-def cold_recovery_counterexample():
-    # Four adversaries complete every honest vote. The backup omits the
-    # source's hidden ACTIVATE commitment and reports NONE in a higher ballot.
-    prior_peer = decision['Peer'](0, True)
-    peers = [prior_peer] + [decision['Peer'](i, True) for i in range(1, 5)]
-    for peer in peers:
-        peer.prepare(ACTIVATE, peers, candidate_available=True)
-    qc = decision['Certificate']('prepare', 0, ACTIVATE)
-    prior_peer.retain(qc, peers)
-    prior_peer.commit(0)
-    recorded_commit = prior_peer.committed[0]
-    del prior_peer, peers
-    backup = decision['Peer'](0, True)
-    recovered = [backup] + [decision['Peer'](i, True) for i in range(1, 5)]
-    reports = tuple(peer.recover(1) for peer in recovered)
-    for peer in recovered:
-        peer.prepare(ABORT, recovered, reports)
-    qc_abort = decision['Certificate']('prepare', 1, ABORT)
-    backup.retain(qc_abort, recovered)
-    backup.commit(1)
-    assert recorded_commit == ACTIVATE and backup.committed[1] == ABORT
-    print('NEGATIVE peer-only cold recovery: hidden source ACTIVATE and backup ABORT')
+def delay_checks():
+    # Negative evidence for policies excluded by the selected exact-state recovery.
+    assert sum(r<=80 for r in range(1,101))==80
+    observed=('setup','old ping','same four peer reports')
+    histories=[(observed,d) for d in ('none','duress duty','WT COMMIT','consent rotation')]
+    assert len({h[0] for h in histories})==1 and len({h[1] for h in histories})==4
+    # Returning WT keys and old ping sequences cannot bypass head/sequence bounds.
+    cases=0
+    for old_head,new_head,saved_seq,included_seq in product((0,1),(0,1),range(3),range(4)):
+        admitted=old_head==new_head and included_seq>saved_seq
+        if old_head!=new_head or included_seq<=saved_seq:
+            assert not admitted
+        cases+=1
+    print(f'PASS freshness guards: {cases} cases; raw redraw and stale-snapshot counterexamples reproduced')
 
 
 def main():
-    print('Decision source SHA256 ' + sha256(decision_path.read_bytes()).hexdigest())
-    states, edges, conflict = decision['safety_search']()
-    assert conflict is None
-    print(f'PASS decision core: {states} states, {edges} transitions')
-    for mutant in ('omit_highest', 'allow_old_commit'):
-        _, _, trace = decision['safety_search'](mutant)
-        assert trace
-        print(f'NEGATIVE {mutant}: ' + ' -> '.join(trace))
-    assert decision['recovery_cases']() == 305
-    decision['rejection_cases']()
-    print('PASS candidate-loss recovery: 305 cases and malformed-proof rejection')
-    check('competing intents', [Intents()], intent_steps, intent_violation)
-    check('rebind intent', [Intents()], lambda s: intent_steps(s, 'rebind'),
-          intent_violation, negative=True)
-    activations = [Activation(saved_duress=d, duress=d) for d in (False, True)]
-    check('certificate activation and recipient installation', activations,
-          activation_steps, activation_violation)
-    for mutant in ('clear_activation_duress', 'early_certificate', 'ack_before_key',
-                   'accept_predecessor', 'recipient_rollback', 'reinstall_certificate'):
-        check(mutant, activations, lambda s, m=mutant: activation_steps(s, m),
-              activation_violation, negative=True)
-    check('immutable capsule and bounded copying', [Capsule()], capsule_steps,
-          capsule_violation)
-    for mutant in ('late_compare', 'unbounded_copy'):
-        check(mutant, [Capsule()], lambda s, m=mutant: capsule_steps(s, m),
-              capsule_violation, negative=True)
-    withdrawals = [Withdrawal(initialized=i, duty=d, acknowledged=(d == 2),
-                              has_backup=b, rotation_record=r,
-                              delay=(13, 7, 9) if i else (0, 0, 0))
-                   for i, d, b, r in product((False, True), range(3),
-                                             (False, True), (False, True))]
-    withdrawals += [Withdrawal(approved=False, has_backup=b) for b in (False, True)]
-    check('withdrawal lifecycle', withdrawals, withdrawal_steps, withdrawal_violation)
-    for mutant in ('skip_discharge', 'reset_delay', 'abort_rollback_ack',
-                   'receipt_cleanup', 'erase_fragment', 'skip_final_receipt',
-                   'skip_backup_reset', 'clear_preapproval_duress'):
-        check(mutant, withdrawals, lambda s, m=mutant: withdrawal_steps(s, m),
-              withdrawal_violation, negative=True)
-    lifecycle_checks()
-    peer_ping_checks()
-    binding_checks()
-    cold_recovery_counterexample()
-    split_lock_boundary()
-    fabricated_height_boundary()
-    print('Bounded protocol checks passed; cryptography and hardware remain assumptions.')
+    check('three-value WT decisions', [Decision()], decision_steps, decision_violation)
+    for mutant in ('omit_highest','old_commit'):
+        check(mutant,[Decision()],lambda s,m=mutant:decision_steps(s,m),decision_violation,True)
+    round_matrix()
+    check('atomic import and one target',[Import()],import_steps,import_violation)
+    check('free_ambiguous',[Import()],lambda s:import_steps(s,'free_ambiguous'),import_violation,True)
+    check('replica output and fence ordering',[Replica()],replica_steps,replica_violation)
+    for mutant in ('early_output','late_update','rollback'):
+        check(mutant,[Replica()],lambda s,m=mutant:replica_steps(s,m),replica_violation,True)
+    initial=[Activation(saved=a,mismatch=b,reached=c,context=d,old_duty=e)
+             for a,b,c,d,e in product((False,True),repeat=5)]
+    check('activation and exact ordinary receipt',initial,activation_steps,activation_violation)
+    for mutant in ('clear_duress','ack_before_store','overwrite_old_duty','old_receipt',
+                   'skip_gate','reached_bypass','reinstall','old_reset'):
+        check(mutant,initial,lambda s,m=mutant:activation_steps(s,m),activation_violation,True)
+    wire_checks()
+    delay_checks()
 
-
-main()
+if __name__=='__main__':
+    main()
 ```

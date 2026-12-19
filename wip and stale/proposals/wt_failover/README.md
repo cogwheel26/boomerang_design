@@ -5,10 +5,10 @@ can replace the active Watchtower with another roster member through a reviewed,
 signed decision. The replacement prepares its service before activation, and
 each Boomlet preserves its withdrawal security state throughout the change.
 
-`WT_FAILOVER_V1` requires a fresh setup and the complete
+`WT_FAILOVER_V2` requires a fresh setup and the complete
 [wire](wire_contract.md) and [resource](resource_limits.md) profiles. The base
-single-WT format cannot enable it. Adoption also requires full protocol
-verification, interoperable cryptographic vectors, and hardware measurements.
+single-WT format cannot enable it. Adoption requires implementation verification,
+independent interoperability evidence and hardware measurements.
 
 This document is a normative delta over [SPEC.md](../../../spec/SPEC.md). All base
 requirements apply unless a rule below explicitly replaces or extends them.
@@ -36,9 +36,10 @@ may also require payment, user interaction, safe chain observations and each
 fixed SAR. A prepared decision can finish from retained peer evidence without
 the candidate or SAR.
 
-Colluding Niso and WT observations still cannot prove real block progress. The
-delay guarantee remains blocked without authenticated chain observation; see
-[security verification](security_verification.md).
+The base chain-observation gap remains explicit. Colluding Niso and WT can fabricate
+reported heights; this profile claims preservation of valid progress units, without
+a stronger real-chain delay claim. Authenticated chain observation must be adopted
+separately before claiming that guarantee; see [verification](security_verification.md).
 
 ## 2. Base protocol dependency
 
@@ -51,8 +52,7 @@ switch decisions, frozen-state recovery, continuation and fragment retention.
 ### 3.1 Immutable roster
 
 Setup review includes the exact preference order of one to five `WtId` values.
-Each identity contains a WT public key and Tor address. Keys and canonical
-identities must be unique. ST displays complete addresses, roster positions,
+Each identity contains a WT public key and Tor address. Keys and canonical identities must be unique, including BIP340 x-coordinates. ST displays complete addresses, roster positions,
 and fixed public-key fingerprints without ambiguous truncation.
 
 Index zero selects the initial WT. Only that service needs registration and
@@ -78,7 +78,9 @@ active_wt_head = H("Boomerang/wt/genesis", setup_instance_id)
 
 A later head is the activation digest certified by five final decision votes.
 It binds the exact predecessor, switch attempt, and candidate readiness content.
-Returning to a previously used WT creates a different head.
+Returning to a previously used WT creates a different head. Each head also has a
+protected `switch_round`, initially zero. Final ABORT advances the round without
+changing the head; ACTIVATE installs a fresh head with round zero. Rounds never wrap.
 
 Every state-advancing WT signature covers a tuple containing the active head
 and its protocol content. This includes transaction approval, commit
@@ -107,47 +109,35 @@ A historical signature alone cannot authorize a current submission.
 
 ### 3.3 Setup checkpoints and backup authority
 
-WT switches do not replace the SPEC setup checkpoint chain. Completed checkpoints
-remain valid; incomplete WT-dependent prerequisites are repeated through the
-candidate before activation preparation.
+Completed SPEC setup checkpoints remain valid. Incomplete WT-dependent
+prerequisites are repeated through the candidate before initial PREPARE.
+Backup is optional per peer under SPEC Section 13.10. Before `BOOMLET_READY`, each
+peer completes designated backup or the normal-key-signed skip. Choices may differ.
 
-Backup is optional per peer under SPEC Section 13.10. Before `BACKUP_READY`,
-each peer completes the backup or the normal-key-signed request to skip it.
-Choices may differ without changing the shared checkpoint. A designated
-Boomletwo stays inactive; public archives cannot authorize it.
+Under the [Boomletwo lifecycle and recovery procedure](boomlet_rollover.md), a
+backed peer records every accepted security transition and exact output in its
+designated Boomletwo before acceptance or output. This includes WT intents,
+higher promises, complete prepared proofs, reports, votes, final decisions and
+accepted identity mappings. No live
+MuSig2 secret nonce is copied. A peer that chose signed skip uses local durable
+writes without the backup dependency.
 
-The [Boomletwo proposal](boomlet_rollover.md) evaluates self-contained DIGGING
-checkpoints encrypted to that same target and authenticated by existing ping
-signatures. Peers without a designated Boomletwo omit these checkpoints. No
-continuous ST or backup recording is required; configured backups still
-participate in consent rotation and reset under SPEC Section 16.7. The proposed
-mutable-state export cannot change immutable setup policy, select a different
-target or include secret MuSig2 nonces. Exact formats remain proposal work.
+After trusted ST review and an independent duress check, the backup permanently
+fences new source updates and commits the two-key terminal-tail replacement
+certificate offline. The user then connects it to Niso for distribution.
+Recipients durably install its key for the same peer position. Recovery preserves
+the exact mystery, counter, rescue duties, consent, voting history and fragments.
+The fresh ordinary activation placeholder
+needs its exact SAR receipt before withdrawal progress or signing. Exact earlier
+duty delivery and WT decision recovery may run while that gate is pending.
 
-The [lifecycle procedure](../Cannon_boomletwo_lifecycle_proposal.md) activates
-Boomletwo after an independent ST duress check and exact SAR acknowledgment.
-Boomletwo signs a setup-bound message containing the original and replacement
-identity keys using its imported Boomlet key, then signs that complete signed
-message using its own key. Recipients atomically store the certificate and
-replacement identity and accept future actions for that peer only under the
-new key. Setup records, descriptor and peer order stay fixed; historical
-signatures retain their evidence role. Later-state recovery remains required
-before an interrupted withdrawal can resume signing or WT voting.
+### 3.4 Existing withdrawal wire shapes
 
-### 3.4 Peer WT discovery and self-inclusive pong
-
-Boomletwo can authenticate existing `WtReady` content against the WT head in a
-source-signed checkpoint and derive that WT from the immutable roster. One
-matching record suffices without new peer votes. It identifies the checkpoint's
-WT; current authority still requires a justified decision history.
-
-A candidate pong format carries all five signed pings, including the recipient's
-own, while retaining its exact SAR acknowledgment separately. Normal Boomlet
-compares its own returned ping with its retained bytes; recovery verifies the
-source signature. The other-four freshness predicate is unchanged. WT can sign
-one shared pong body, and detached recovery ciphertext avoids duplicating large
-private snapshots inside every collection. This candidate requires a complete
-version-selected wire definition before adoption.
+Ordinary pings and recipient-specific four-other-peer pongs retain their SPEC
+shape. The private replica carries the source's own state and exact outputs;
+there is no detached ping checkpoint or additional public-ping field. A replacement
+WT obtains public recovery evidence from the frozen origin packages. Private state
+stays inside the local protected pair.
 
 ## 4. Trigger, review, and frozen snapshot
 
@@ -183,8 +173,8 @@ draws no new challenge and cannot erase an existing duty.
 
 Boomlet constructs a manifest containing:
 
-- setup ID, predecessor head, current WT identity and index, candidate identity
-  and index;
+- setup ID, predecessor head, switch round, current WT identity and index,
+  candidate identity and index;
 - exact local phase, relevant ceremony identifiers, and the conditional recovery
   policy in Section 7;
 - durable `digging_initialized` state;
@@ -207,7 +197,7 @@ The resume package contains the public evidence needed for its phase:
 | --- | --- |
 | Setup | Parameter agreement, completed checkpoint certificate, and pending local setup receipts |
 | No active withdrawal | Completed setup evidence and explicit absence of an active ceremony |
-| Pre-DIGGING | Reviewed transaction commitment, local authorization state, exact committed artifacts or their authenticated retention references, and any retained final-cleanup ping with its gate evidence |
+| Pre-DIGGING | Reviewed transaction commitment, local authorization state, exact committed artifacts or their authenticated retention references, and any retained activation or final-cleanup ping with its gate evidence |
 | DIGGING | Accepted approval-set binding, local padded commit, current signed padded ping, exact outstanding placeholder obligations, and accepted public progress summaries |
 | Reached or signing | DIGGING evidence, reached collection, and signing-session disposition |
 | Fragment collection | Immutable fragment, transaction binding, and retained public progress evidence needed by peers still completing the withdrawal |
@@ -244,19 +234,27 @@ Crashes reproduce the same intent.
 
 ### 4.3 Common attempt
 
-Peers exchange intents over authenticated paths independent of the old WT.
-Every Boomlet verifies all five signatures in setup order, its own exact stored
-intent, common setup and predecessor, the same reviewed candidate, compatible
-scopes, and package commitments. Local transaction and phase checks remain
-mandatory; another peer's advanced state cannot substitute for them.
+Every peer derives the same instance before collecting intents:
 
 ```text
-wt_switch_id = H("Boomerang/wt/switch_id", ordered_five_switch_intents)
+wt_switch_id = H("Boomerang/wt/switch_id",
+                 setup_instance_id, previous_active_wt_head, switch_round)
+intent_digest = H("Boomerang/wt/intents", ordered_five_switch_intents,
+                  ordered_five_manifests)
 ```
 
-The five fresh review nonces distinguish the attempt. Only the reviewed candidate
-receives its setup and reconstruction evidence. Host-relayed artifacts are usable
-only when their exact bytes occur in their originator's committed package.
+Peers exchange intents over authenticated paths independent of the old WT.
+Before initial activation PREPARE, each verifies all five signatures, its exact
+stored intent, common setup, predecessor, round and reviewed candidate, compatible
+scopes and package commitments. The candidate readiness binds `intent_digest`.
+Only the reviewed candidate receives its reconstruction evidence.
+
+Different intent collections or candidates can propose different activation
+values in this same instance. Each peer signs at most one initial PREPARE and
+one value per later ballot. Recovery operates on the common round even when no
+five-intent collection agrees. Five NONE reports select ABORT. A complete prepared
+proof carries a specific value through recovery. No first-collection lock or
+cross-instance rebinding is needed to cancel conflicting proposals.
 
 ## 5. Candidate preparation
 
@@ -299,10 +297,11 @@ For an initiator commit the original complete approval set, exact WT approval,
 and all four matching approval-set attestations are required before routing.
 For a non-initiator commit, also retain its verified initiator acknowledgment.
 Retained ping evidence binds the verified approval set and recorded sequence.
-A final-cleanup ping may precede DIGGING; route it for its SAR receipt without
-producing a pong or advancing the phase. Verification may discharge a recorded
-resumption or final-cleanup receipt gate while frozen; later cleanup waits for
-the final decision. The host cannot replace gate evidence with a claimed phase.
+An activation or final-cleanup ping may precede DIGGING. Route it for its SAR
+receipt without producing a pong or advancing the phase. Verification may
+discharge a recorded resumption, activation or final-cleanup receipt gate while
+frozen. Later cleanup waits for the final decision. The host cannot replace gate
+evidence with a claimed phase.
 Missing gates stall preparation, including withdrawal closure.
 
 The SPEC SAR checks apply to the response. A candidate envelope may transport
@@ -333,7 +332,7 @@ the candidate signs deterministic readiness content:
 ```text
 ready_record = WtReady(scope, candidate_wt_index, recovery_mode,
                        closed_withdrawal_id, closed_approved_id,
-                       obligation_digest)
+                       obligation_digest, intent_digest)
 ready_commitment = H("Boomerang/wt/candidate_ready", ready_record)
 
 activation_digest = H("Boomerang/wt/activation",
@@ -345,8 +344,9 @@ its own discharge before PREPARE. Candidate readiness may arrive while an exact
 SAR response is in flight, so no extra Boomlet readiness-report round is needed.
 
 The activation certificate carries the valid candidate signature. The head hashes
-the content commitment rather than signature bytes. A free timestamp or nonce
-cannot vary the activation value within an attempt.
+the content commitment rather than signature bytes. The exact content fixes an activation value. A free timestamp or nonce cannot
+vary it. Distinct reviewed intent content can propose another value in the same
+round; the decision protocol still permits only one final value.
 
 Before its initial activation PREPARE, each Boomlet verifies its own registration
 and payment evidence, own discharged obligation, candidate signature, and phase
@@ -369,8 +369,11 @@ cancellation_digest = H("Boomerang/wt/switch_cancel",
   setup_instance_id, previous_active_wt_head, wt_switch_id)
 ```
 
-The instance has exactly two permitted values, represented by a kind byte and
-digest: `ACTIVATE(activation_digest)` and `ABORT(cancellation_digest)`.
+A value contains kind and digest. Kind ACTIVATE binds one fully reviewed readiness
+content; multiple candidates or intent collections may propose distinct activation
+digests in the same round. Kind ABORT has the single cancellation digest above.
+Every initial activation vote requires the local review and prerequisites for its
+exact content. Recovery carries the selected complete prepared value unchanged.
 `decision_ballot` is a durable u64 within the pending instance, initially zero.
 It leaves the candidate, reviewed snapshot, and service head unchanged. Ballots
 never wrap. The [resource limits](resource_limits.md) bound successor admission,
@@ -390,13 +393,21 @@ or pong.
 | DecisionCertificate | Five COMMIT signatures over identical scope, ballot, and value, with committed intent material and candidate readiness evidence for ACTIVATE |
 
 Every collection contains exactly one signature from each setup peer in setup
-order. Recipients verify domains, versions, scope, counts, identities, signatures,
-their own stored intent or recovery report, and the authorized decision value.
+order. Prepared and final proofs include WtPeerSignature records that identify
+the historical or current signing key for each immutable slot. Verify its
+original-to-successor relation; never count both keys as two peers. Recipients verify domains, versions, scope, counts, identities, signatures,
+their own stored intent when initially preparing activation, their exact recovery
+report in recovery, and the authorized decision value. ABORT requires no common
+intent collection or live candidate.
 
 RECOVER signs the scope, target ballot, and its reported prepared vote content. A bounded sidecar supplies the five PREPARE signatures.
 The reported certificate's ballot is strictly below the target. NONE has an
 explicit absent tag. Certificate commitments cover scope, ballot, and value,
 independently of signature encodings.
+
+A final ACTIVATE attaches the exact intent collection matching readiness. A final
+ABORT contains only its scoped vote and five COMMIT signatures. It closes this
+round independently of conflicting intent content.
 
 A final certificate need not repeat PREPARE signatures: every honest COMMIT
 signer first verifies and durably retains them. A recovery collection carries at
@@ -464,7 +475,7 @@ withdrawal progress still requires its service and chain checks.
 
 When recovery selects ABORT, candidate cooperation is unnecessary. Boomlet
 persists the final cancellation tombstone before unlocking the matching local
-operation under the unchanged predecessor. It preserves DIGGING, pending duress
+operation under the unchanged predecessor, advancing the round exactly once. It preserves DIGGING, pending duress
 checks, outstanding placeholders, inherited spacing floors, and replay memory.
 Verified obligation discharges survive ABORT; rollback of the freeze cannot
 restore an acknowledged obligation or undo SAR activation.
@@ -478,53 +489,46 @@ certificate cannot roll back a later installed head.
 
 ### 6.5 Pending intents and durable state
 
-An incomplete local intent can be withdrawn through fresh nonce-bound ST
-cancellation approval or an equivalent trusted local user action, only before
-its first PREPARE **and before its first RECOVER report**. Once it has reported,
-remain frozen until a final decision. Archive its exact identity and withdrawn
-tombstone. Host replay cannot recreate it as pending.
+A local intent may be withdrawn through signed ST cancellation or equivalent
+trusted local approval before any PREPARE or RECOVER output. Retain its tombstone
+and prohibit an initial activation PREPARE for this round thereafter. The local
+ordinary operation may resume, but no fresh switch review at this predecessor
+can use a later round until the current round has a final ABORT.
 
-If peers later supply a complete set containing that withdrawn intent, its
-originator may help close it through RECOVER and ABORT votes only. It reports
-NONE because it never prepared that instance. A valid activation prepared
-certificate cannot contain that honest peer's nonexistent PREPARE. Closing a
-stale instance changes neither a different current operation nor its snapshot.
+A withdrawn or never-prepared peer can join cancellation through trusted admission
+for the same setup, predecessor and round. It reports NONE and remains unable to
+supply an initial activation vote. It needs no matching five-intent collection.
+After PREPARE or RECOVER, ordinary state stays frozen until the round's final
+decision. ABORT changes only the matching switch round and preserves any current
+ordinary state; a stale withdrawn review cannot reinstall its old snapshot.
 
-After PREPARE export, remain in the same instance until a final decision. Each
-ballot permits at most one value per voting stage. A higher promise excludes
-lower-ballot votes, and a new switch ID at the predecessor requires final ABORT or a locally
-withdrawn intent that emitted neither PREPARE nor RECOVER. Admit at most one
-live instance. Do not sign multiple five-intent combinations containing the same
-local intent; persist the first accepted switch ID before any RECOVER or vote.
-A withdrawn intent may close adversarial combinations only with ABORT. Process
-one such closure at a time after any live instance finishes; each consumes a
-trusted decision-instance reservation. These closures cannot unlock or modify
-another operation. Local tombstone matching precedes cryptographic processing.
+Persist the promised ballot, highest complete prepared certificate, exact report,
+own votes, prerequisite commitments and final decision before corresponding
+outputs. Keep the complete highest five-signature proof on the device. The
+backed peer mirrors those records before export. A host-held digest alone cannot
+support recovery. Higher proof replacement and round advancement are atomic.
 
-Persist the promised ballot, highest complete prepared certificate, exact current
-report and own votes, prerequisite commitments, and final decision before their
-corresponding outputs. Keep the highest certificate's five signatures durably
-available on Boomlet; a host-held digest alone cannot support recovery. Replacing
-that certificate with a higher valid one is atomic.
-
-A crash before export can retain a vote or promise nobody received. Exact replay
-recovers it. A crash after export cannot forget it. Retain final certificates or
-equivalent authenticated recoverable evidence for peer catch-up. Storage failure,
-unresolved writes, missing evidence, or ballot exhaustion stalls safely.
+Retain final certificates or authenticated recoverable evidence for peer catch-up.
+An old round's final certificate can supply a missing predecessor outcome, but
+cannot alter a later round or head. Duplicate ABORT cannot increment twice.
+Source loss, unavailable evidence, storage failure and ballot exhaustion preserve
+these records and stall the affected operation.
 
 ### 6.6 Safety and completion
 
-A prepared value controls recovery only through its complete certificate. A
-COMMIT signer retains that certificate, and every recovery collection includes
-the honest signer's report or learns its final decision. Higher promises prevent
-old votes, so authentic signatures, collision-resistant commitments, correct
-validation, and one durable honest identity exclude conflicting final values.
-The [verification report](security_verification.md) gives the full argument.
+Every final certificate includes the honest logical peer's COMMIT. Its retained
+complete prepared proof appears in its later report; highest-proof selection
+preserves any concealed final decision. A first conflicting prepared value would
+also need that peer's justified PREPARE. Durable promises and one vote per stage
+and ballot exclude it. Replacement preserves this same journal.
 
-Completion still requires all five peers, retained evidence, finite resources,
-and eventual agreement on one ballot. Different intent locks at honest peers can
-prevent either combination from collecting five reports. Preserve those locks
-and use fallback; unilateral rebinding would permit conflicting heads.
+All honest participants share the deterministic round scope even if their first
+intents differ. If no complete prepared proof exists, cooperating peers can cancel
+with five NONE reports and ABORT, then review a fresh round. If a proof exists,
+its exact value is preserved. Completion still requires all five peers, retained
+evidence, admitted storage and a common successor ballot with eventual delivery.
+An adversarial peer can withhold its signature or exhaust finite recovery
+allowances; the protocol does not promise progress under such withholding.
 
 ## 7. Continuation during setup and before DIGGING
 
@@ -536,7 +540,7 @@ and use fallback; unilateral rebinding would permit conflicting heads.
 | `PARAMETERS_AGREED` | Verify candidate registration and local receipt, then complete the matching WT-ready checkpoint exchange |
 | `WT_READY` | Preserve completed checkpoints, verify retained candidate-path SAR finalization evidence, and complete the SAR-ready checkpoint exchange |
 | `SAR_READY` | Preserve completed checkpoints; complete backup or the signed request to skip it under SPEC Section 13.10 |
-| `BACKUP_READY` or partial final delivery | Verify and relay matching completed checkpoint evidence; finish each local completion guard |
+| `BOOMLET_READY` or partial final delivery | Verify and relay matching completed checkpoint evidence; finish each local completion guard |
 | Setup complete, no withdrawal active | Install the head and use it for the next withdrawal |
 
 Partial checkpoint delivery is resolved from exact signed evidence. A peer's
@@ -584,9 +588,9 @@ After final ACTIVATE, retain the closure certificate, tombstone the abandoned
 IDs and invalidate pending reviews. Complete SPEC Section 16.7 cleanup before
 admitting another withdrawal. Without a local approved ID, clean up locally
 and preserve `under_duress`. Otherwise reuse the saved final ping or create it
-with sequence zero, `reached_mystery_flag: false` and the latest accepted Niso
-block height; verify its exact SAR receipt and complete any required paired reset
-before clearing state. A required paired reset cannot be bypassed when
+with the next unused sequence, `reached_mystery_flag: false` and the latest
+accepted Niso block height. Verify its exact SAR receipt and complete any
+required paired reset before clearing state. A required paired reset waits when
 Boomletwo is unavailable. Certificate installation remains independent of SAR
 availability. Any replacement follows a fresh SPEC withdrawal;
 switch approval does not approve its transaction. Historical approval-set
@@ -789,7 +793,9 @@ Protected caches apply only to identical artifacts in an unchanged frozen contex
 | New withdrawal after closure | Fresh transaction reviews, approvals, and commits |
 | Completion | Verify the final transaction and SAR receipt, complete any paired reset, and retain own fragment |
 
-Each padded ping has two Boomlet signatures. Certificate verification, hashing,
+The workload table counts WT control signatures. Backed peers additionally sign
+one private update and verify one backup receipt for each state transition under
+the replication contract. An ordinary padded ping has two Boomlet signatures. Certificate verification, hashing,
 encryption, channel operations, interface traffic, and durable writes add further
 cost. Bound and measure complete workloads, maximum package sizes, journal bytes,
 memory, latency, and write endurance on the intended hardware. Concrete admission
@@ -808,29 +814,28 @@ references abbreviate the common exchange defined in Sections 4 through 6.
 
 | Diagram | Coverage |
 | --- | --- |
-| [01_setup_changes.puml](01_setup_changes.puml) | Roster review, genesis binding, initial registration, SAR finalization, and backup additions |
-| [02_common_switch.puml](02_common_switch.puml) | Review, freeze, candidate preparation, obligation discharge, PREPARE, COMMIT, and head installation |
-| [03_setup_failover.puml](03_setup_failover.puml) | Interrupted setup checkpoints and an idle completed setup |
-| [04_predigging_failover.puml](04_predigging_failover.puml) | Closure before any mystery initialization and selection of preservation for mixed states |
-| [05_mixed_digging_failover.puml](05_mixed_digging_failover.puml) | Exact commit handoff to lagging peers while initialized peers retain their delay |
-| [06_digging_failover.puml](06_digging_failover.puml) | Partial pong delivery, outstanding placeholders, recovery pings, spacing, and reached evidence |
-| [07_decision_recovery.puml](07_decision_recovery.puml) | Cancellation, higher promises, certificate selection, and candidate failure during a decision |
-| [08_signing_and_broadcast_failover.puml](08_signing_and_broadcast_failover.puml) | Ready-to-sign, live nonce handling, retained fragments, aggregation, and broadcast |
+| [01_setup_changes_diagram.puml](01_setup_changes_diagram.puml) | Roster review, genesis binding, initial registration, SAR finalization, and backup additions |
+| [02_common_switch_diagram.puml](02_common_switch_diagram.puml) | Review, freeze, candidate preparation, obligation discharge, PREPARE, COMMIT, and head installation |
+| [03_setup_failover_diagram.puml](03_setup_failover_diagram.puml) | Interrupted setup checkpoints and an idle completed setup |
+| [04_predigging_failover_diagram.puml](04_predigging_failover_diagram.puml) | Closure before any mystery initialization and selection of preservation for mixed states |
+| [05_mixed_digging_failover_diagram.puml](05_mixed_digging_failover_diagram.puml) | Exact commit handoff to lagging peers while initialized peers retain their delay |
+| [06_digging_failover_diagram.puml](06_digging_failover_diagram.puml) | Partial pong delivery, outstanding placeholders, recovery pings, spacing, and reached evidence |
+| [07_decision_recovery_diagram.puml](07_decision_recovery_diagram.puml) | Cancellation, higher promises, certificate selection, and candidate failure during a decision |
+| [08_signing_and_broadcast_failover_diagram.puml](08_signing_and_broadcast_failover_diagram.puml) | Ready-to-sign, live nonce handling, retained fragments, aggregation, and broadcast |
+| [09_boomlet_rollover_diagram.puml](09_boomlet_rollover_diagram.puml) | Synchronous journal, source fencing, identity replacement and ordinary SAR gates |
 
 ## 12. Validation and adoption
 
 The [verification report](security_verification.md) records model bounds,
-results, negative controls, and the open real-chain observation blocker. The
+results, negative controls and the inherited real-chain observation boundary. The
 [issue register](security_issues.md) maps findings to controls, and
 [security requirements](security_requirements.md) define adoption integration.
 
-Deployment still requires complete wire and cryptographic vectors, integrated
+Deployment requires independent signed and encrypted interoperability vectors, integrated
 state-machine verification, independently reviewed firmware, power-loss and
 anti-rollback evidence, and hardware measurements. Bounded model success is not
 production approval.
 
-The underlying prepare, commit, and recovery pattern is informed by
-[Castro and Liskov's authenticated agreement construction](https://static.usenix.org/publications/library/proceedings/osdi99/full_papers/castro/castro_html/node4.html).
-The five-of-five certificate rule and its availability assumptions are specific
-to this proposal. MuSig2 nonce and session requirements follow
+The five-of-five certificate rule, deterministic round scope and highest-prepared
+recovery rule are specific to this proposal. MuSig2 nonce and session requirements follow
 [BIP 327](https://bips.dev/327/).

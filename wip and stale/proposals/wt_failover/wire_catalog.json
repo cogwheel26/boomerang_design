@@ -1,8 +1,8 @@
 {
   "extension_format_version": 1,
-  "status": "proposal_requires_conformance",
+  "status": "complete_protocol_proposal_requires_device_and_interoperability_evidence",
   "base_catalog": "../../wire_catalog.json",
-  "protocol_version": "boomerang-wt-1",
+  "protocol_version": "boomerang-wt-2",
   "schemas": [
     {
       "id": 31,
@@ -209,6 +209,12 @@
           "name": "closed_ids",
           "type": "list<bytes32>",
           "required": true
+        },
+        {
+          "id": 20,
+          "name": "switch_round",
+          "type": "u64",
+          "required": true
         }
       ]
     },
@@ -271,6 +277,12 @@
           "name": "obligation_digest",
           "type": "bytes32",
           "required": true
+        },
+        {
+          "id": 7,
+          "name": "intent_digest",
+          "type": "bytes32",
+          "required": true
         }
       ]
     },
@@ -319,7 +331,7 @@
         {
           "id": 2,
           "name": "signatures",
-          "type": "list<bytes64>",
+          "type": "list<WtPeerSignature>",
           "required": true,
           "exact_items": {
             "constant": "peer_count"
@@ -510,6 +522,440 @@
           "context_rule": "wt_head_content"
         }
       ]
+    },
+    {
+      "id": 45,
+      "name": "BwImportAuthorization",
+      "version": 1,
+      "fields": [
+        {
+          "id": 1,
+          "name": "setup_id",
+          "type": "bytes32",
+          "required": true
+        },
+        {
+          "id": 2,
+          "name": "source_key",
+          "type": "bytes33",
+          "required": true
+        },
+        {
+          "id": 3,
+          "name": "target_key",
+          "type": "bytes33",
+          "required": true
+        },
+        {
+          "id": 4,
+          "name": "attempt_id",
+          "type": "bytes32",
+          "required": true
+        },
+        {
+          "id": 5,
+          "name": "policy_digest",
+          "type": "bytes32",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": 46,
+      "name": "BwImportReceipt",
+      "version": 1,
+      "fields": [
+        {
+          "id": 1,
+          "name": "setup_id",
+          "type": "bytes32",
+          "required": true
+        },
+        {
+          "id": 2,
+          "name": "target_key",
+          "type": "bytes33",
+          "required": true
+        },
+        {
+          "id": 3,
+          "name": "authorization_digest",
+          "type": "bytes32",
+          "required": true
+        },
+        {
+          "id": 4,
+          "name": "import_digest",
+          "type": "bytes32",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": 47,
+      "name": "BwCell",
+      "version": 1,
+      "fields": [
+        {
+          "id": 1,
+          "name": "kind",
+          "type": "u8",
+          "required": true
+        },
+        {
+          "id": 2,
+          "name": "payload",
+          "type": "bytes",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": 48,
+      "name": "BwOutput",
+      "version": 1,
+      "fields": [
+        {
+          "id": 1,
+          "name": "kind",
+          "type": "u8",
+          "required": true
+        },
+        {
+          "id": 2,
+          "name": "scope_id",
+          "type": "bytes32",
+          "required": true
+        },
+        {
+          "id": 3,
+          "name": "recipient_key",
+          "type": "bytes33",
+          "required": true
+        },
+        {
+          "id": 4,
+          "name": "packet",
+          "type": "bytes",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": 49,
+      "name": "BwUpdate",
+      "version": 1,
+      "fields": [
+        {
+          "id": 1,
+          "name": "setup_id",
+          "type": "bytes32",
+          "required": true
+        },
+        {
+          "id": 2,
+          "name": "sequence",
+          "type": "u64",
+          "required": true
+        },
+        {
+          "id": 3,
+          "name": "previous_digest",
+          "type": "bytes32",
+          "required": true
+        },
+        {
+          "id": 4,
+          "name": "snapshot",
+          "type": "bytes",
+          "required": true
+        },
+        {
+          "id": 5,
+          "name": "outputs",
+          "type": "list<BwOutput>",
+          "required": true
+        },
+        {
+          "id": 6,
+          "name": "maintenance_request",
+          "type": "bytes",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": 50,
+      "name": "BwAck",
+      "version": 1,
+      "fields": [
+        {
+          "id": 1,
+          "name": "setup_id",
+          "type": "bytes32",
+          "required": true
+        },
+        {
+          "id": 2,
+          "name": "sequence",
+          "type": "u64",
+          "required": true
+        },
+        {
+          "id": 3,
+          "name": "update_digest",
+          "type": "bytes32",
+          "required": true
+        },
+        {
+          "id": 4,
+          "name": "maintenance_reply",
+          "type": "bytes",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": 51,
+      "name": "BwReplacement",
+      "version": 1,
+      "fields": [
+        {
+          "id": 1,
+          "name": "setup_id",
+          "type": "bytes32",
+          "required": true
+        },
+        {
+          "id": 2,
+          "name": "source_key",
+          "type": "bytes33",
+          "required": true
+        },
+        {
+          "id": 3,
+          "name": "target_key",
+          "type": "bytes33",
+          "required": true
+        },
+        {
+          "id": 4,
+          "name": "terminal_sequence",
+          "type": "u64",
+          "required": true
+        },
+        {
+          "id": 5,
+          "name": "terminal_digest",
+          "type": "bytes32",
+          "required": true
+        },
+        {
+          "id": 6,
+          "name": "activation_id",
+          "type": "bytes32",
+          "required": true
+        },
+        {
+          "id": 7,
+          "name": "authorization_digest",
+          "type": "bytes32",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": 52,
+      "name": "BwActivationQuery",
+      "version": 1,
+      "fields": [
+        {
+          "id": 1,
+          "name": "authorization",
+          "type": "SignedMessage<BwReplacement>",
+          "required": true
+        },
+        {
+          "id": 2,
+          "name": "nonce",
+          "type": "bytes32",
+          "required": true
+        },
+        {
+          "id": 3,
+          "name": "consent_counter",
+          "type": "u64",
+          "required": true
+        },
+        {
+          "id": 4,
+          "name": "space",
+          "type": "DuressCheckSpace",
+          "required": true
+        },
+        {
+          "id": 5,
+          "name": "supersedes",
+          "type": "WtOptionalId",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": 53,
+      "name": "BwActivationAnswer",
+      "version": 1,
+      "fields": [
+        {
+          "id": 1,
+          "name": "query_digest",
+          "type": "bytes32",
+          "required": true
+        },
+        {
+          "id": 2,
+          "name": "approved",
+          "type": "bool",
+          "required": true
+        },
+        {
+          "id": 3,
+          "name": "indices",
+          "type": "DuressSignalIndex",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": 54,
+      "name": "BwInstalled",
+      "version": 1,
+      "fields": [
+        {
+          "id": 1,
+          "name": "setup_id",
+          "type": "bytes32",
+          "required": true
+        },
+        {
+          "id": 2,
+          "name": "peer_index",
+          "type": "u8",
+          "required": true
+        },
+        {
+          "id": 3,
+          "name": "certificate_digest",
+          "type": "bytes32",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": 55,
+      "name": "BwHistoricalDuty",
+      "version": 1,
+      "fields": [
+        {
+          "id": 1,
+          "name": "setup_id",
+          "type": "bytes32",
+          "required": true
+        },
+        {
+          "id": 2,
+          "name": "activation_id",
+          "type": "bytes32",
+          "required": true
+        },
+        {
+          "id": 3,
+          "name": "approved_id",
+          "type": "bytes32",
+          "required": true
+        },
+        {
+          "id": 4,
+          "name": "source_key",
+          "type": "bytes33",
+          "required": true
+        },
+        {
+          "id": 5,
+          "name": "padded_object",
+          "type": "bytes",
+          "required": true
+        },
+        {
+          "id": 6,
+          "name": "gate_evidence",
+          "type": "bytes",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": 56,
+      "name": "BwFrame",
+      "version": 1,
+      "fields": [
+        {
+          "id": 1,
+          "name": "payload",
+          "type": "bytes",
+          "required": true
+        },
+        {
+          "id": 2,
+          "name": "padding",
+          "type": "bytes",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": 57,
+      "name": "BwInstallBundle",
+      "version": 1,
+      "fields": [
+        {
+          "id": 1,
+          "name": "certificate",
+          "type": "SignedMessage<SignedMessage<BwReplacement>>",
+          "required": true
+        },
+        {
+          "id": 2,
+          "name": "authorization",
+          "type": "SignedMessage<BwImportAuthorization>",
+          "required": true
+        },
+        {
+          "id": 3,
+          "name": "import_receipt",
+          "type": "SignedMessage<BwImportReceipt>",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": 58,
+      "name": "WtPeerSignature",
+      "version": 1,
+      "fields": [
+        {
+          "id": 1,
+          "name": "signer_key",
+          "type": "bytes33",
+          "required": true
+        },
+        {
+          "id": 2,
+          "name": "signature",
+          "type": "bytes64",
+          "required": true
+        }
+      ]
     }
   ],
   "signature_context_overrides": {
@@ -526,7 +972,17 @@
     "Boomerang/withdrawal/reached_collection": "WtHeadContent<list<SignedMessage<Ping>>>",
     "Boomerang/wt/fragment_receipt": "WtHeadContent<WtFragmentReceipt>",
     "Boomerang/wt/completion_receipt": "WtHeadContent<WtCompletionReceipt>",
-    "Boomerang/setup/wt_sar_response": "WtHeadContent<WtSarSetupResponse>"
+    "Boomerang/setup/wt_sar_response": "WtHeadContent<WtSarSetupResponse>",
+    "Boomerang/boomletwo/import_authorization": "BwImportAuthorization",
+    "Boomerang/boomletwo/import_receipt": "BwImportReceipt",
+    "Boomerang/boomletwo/replica_update": "BwUpdate",
+    "Boomerang/boomletwo/replica_ack": "BwAck",
+    "Boomerang/boomletwo/key_replacement": "BwReplacement",
+    "Boomerang/boomletwo/activation_query": "BwActivationQuery",
+    "Boomerang/boomletwo/activation_answer": "BwActivationAnswer",
+    "Boomerang/boomletwo/key_acceptance": "SignedMessage<BwReplacement>",
+    "Boomerang/boomletwo/installed": "BwInstalled",
+    "Boomerang/boomletwo/historical_duty": "BwHistoricalDuty"
   },
   "head_content_contexts": {
     "Boomerang/withdrawal/wt_tx_approval": "WtTxApproval",
@@ -537,11 +993,23 @@
     "Boomerang/wt/completion_receipt": "WtCompletionReceipt",
     "Boomerang/setup/wt_sar_response": "WtSarSetupResponse"
   },
-  "forbidden_schema_ids": [],
+  "forbidden_schema_ids": [
+    21
+  ],
   "encryption_type_overrides": {
     "withdrawal_pong": "SignedMessage<WtHeadContent<Pong>>",
     "wt_placeholder_response": "tuple<bytes32,CbcCmacEnvelope<SignedMessage<CbcCmacEnvelope<bytes32>>>>",
-    "placeholder_response": "tuple<bytes32,CbcCmacEnvelope<SignedMessage<CbcCmacEnvelope<bytes32>>>>"
+    "placeholder_response": "tuple<bytes32,CbcCmacEnvelope<SignedMessage<CbcCmacEnvelope<bytes32>>>>",
+    "bw_import": "BwFrame<tuple<SignedMessage<BwImportAuthorization>,BoomletBackupState,bytes>>",
+    "bw_import_receipt": "BwFrame<SignedMessage<BwImportReceipt>>",
+    "bw_replica_update": "BwFrame<SignedMessage<BwUpdate>>",
+    "bw_replica_ack": "BwFrame<SignedMessage<BwAck>>",
+    "bw_activation_query": "BwFrame<SignedMessage<BwActivationQuery>>",
+    "bw_activation_answer": "BwFrame<SignedMessage<BwActivationAnswer>>",
+    "bw_install": "BwInstallBundle",
+    "bw_installed": "BwFrame<SignedMessage<BwInstalled>>",
+    "bw_historical_duty": "BwFrame<SignedMessage<BwHistoricalDuty>>",
+    "bw_historical_receipt": "BwFrame<CbcCmacEnvelope<SignedMessage<CbcCmacEnvelope<bytes32>>>>"
   },
   "limits": {
     "peers": 5,
@@ -563,6 +1031,50 @@
     "control_transactions": 80,
     "journal_bytes": 16384,
     "replay_ledger_bytes": 8192,
-    "decision_instances": 64
-  }
+    "decision_instances": 64,
+    "replica_image_bytes": 114688,
+    "replica_frame_plaintext": 163840,
+    "replica_frame_envelope": 163912,
+    "lifecycle_frame_plaintext": 4096,
+    "lifecycle_frame_envelope": 4168,
+    "replica_payload_bytes": 155648,
+    "replica_output_bytes": 32768,
+    "replica_output_count": 8,
+    "replica_snapshot_cells": 18,
+    "replica_device_reservation": 573584,
+    "replica_updates": 1048576,
+    "replica_automatic_retries": 8,
+    "replica_maintenance_bytes": 2048,
+    "replacement_certificate_bytes": 1024,
+    "install_bundle_bytes": 2048,
+    "replica_output_packet_bytes": 16384,
+    "signing_sessions_per_withdrawal": 16
+  },
+  "parameter_rules": {
+    "BoomerangParamsSeed.wt_ids": "1..5 unique keys and identities in reviewed preference order",
+    "BoomerangParams.wt_ids": "identical ordered roster from the setup seed",
+    "initial_wt_index": 0,
+    "Pong.prev_pings": "exactly the four other peers; base shape retained",
+    "identity_uniqueness": "Reject equal BIP340 x-only public keys within each peer and WT roster and between a source and its replacement; a replacement must not duplicate another accepted peer key."
+  },
+  "replica_cell_payload_limits": [
+    512,
+    16384,
+    8192,
+    512,
+    1024,
+    1024,
+    4096,
+    8192,
+    512,
+    512,
+    4096,
+    16384,
+    8192,
+    1024,
+    4096,
+    4096,
+    33792,
+    256
+  ]
 }

@@ -44,11 +44,19 @@ ActivationStResponse = (
   duress_signal_index: DuressSignalIndex
 )
 ReplacementCertificate = SignedMessage<SignedMessage<ReplacementContent>>
+ActivationWtPacket = (
+  replacement_certificate: ReplacementCertificate,
+  wt_delivery_envelope: CbcCmacEnvelope<SignedMessage<PaddedMessage>>
+)
 ActivationInstallReceipt = (
   setup_instance_id: bytes32,
   certificate_digest: bytes32
 )
 ```
+
+For `ActivationWtPacket`, the signed `PaddedMessage` contains
+`content: certificate_digest` (`bytes32`) and
+`padding: sar_certificate_envelope` (`CbcCmacEnvelope<ReplacementCertificate>`).
 
 `DuressCheckSpace.space` contains a permutation of `1..193` as `u16` values.
 `DuressSignalIndex.indices` contains exactly five distinct one-based indices
@@ -91,12 +99,23 @@ at the receive boundary, then decode exactly the type for the transition.
 | 8 | `ActivationStInput1` | User → ST | `(confirmed: bool, user_selection: Collection<u16>)` bound locally to the displayed query. On refusal `confirmed = false` and the collection is empty. | 24 confirmation, 9 refusal |
 | 9 | `ActivationStIsoMessage1` | ST → Iso | `CbcCmacEnvelope<SignedMessage<ActivationStResponse>>` | 328 |
 | 10 | `ActivationIsoBoomletwoMessage3` | Iso → Boomletwo | `ActivationStIsoMessage1` relayed unchanged | 328 |
-| 11 | `ActivationBoomletwoIsoMessage3` | Boomletwo → Iso | `(magic: "boomletwo_activation_committed", setup_instance_id: bytes32, nonce: bytes32)` | 104 |
-| 12 | `ActivationNisoInput1` | User → Niso | `(magic: "boomletwo_request_replacement_certificate")` | 49 |
-| 13 | `ActivationNisoBoomletwoMessage1` | Niso → Boomletwo | `ActivationNisoInput1` relayed unchanged | 49 |
-| 14 | `ActivationBoomletwoNisoMessage1` | Boomletwo → Niso | `ReplacementCertificate` | 422 |
-| 15 | `ActivationNisoRecipientMessage1` | Niso → Each recipient | `ReplacementCertificate` relayed unchanged | 422 |
-| 16 | `ActivationRecipientNisoMessage1` | Each recipient → Niso | `SignedMessage<ActivationInstallReceipt>` under `Boomerang/boomletwo/key_installation_receipt` | 232 |
+| 11 | `ActivationBoomletwoIsoMessage3` | Boomletwo → Iso | `(magic: "boomletwo_activation_committed", setup_instance_id: bytes32, nonce: bytes32, replacement_certificate: ReplacementCertificate)` | 526 |
+| 12 | `ActivationIsoStMessage2` | Iso → ST | `ReplacementCertificate` from `ActivationBoomletwoIsoMessage3` | 422 |
+| 13 | `ActivationStOutput2` | ST → User | `(magic: "boomletwo_connect_to_niso")` | 33 |
+| 14 | `ActivationNisoInput1` | User → Niso | `(magic: "boomletwo_request_replacement_certificate")` | 49 |
+| 15 | `ActivationNisoBoomletwoMessage1` | Niso → Boomletwo | `ActivationNisoInput1` relayed unchanged | 49 |
+| 16 | `ActivationBoomletwoNisoMessage1` | Boomletwo → Niso | `ActivationWtPacket` | 1,169 |
+| 17 | `ActivationNisoWtMessage1` | Niso → WT | `ActivationWtPacket` relayed unchanged | 1,169 |
+| 18 | `ActivationWtNisoMessage1` | WT → Niso | `SignedMessage<ActivationInstallReceipt>` under `Boomerang/boomletwo/key_installation_receipt` | 232 |
+| 19 | `ActivationNisoBoomletwoMessage2` | Niso → Boomletwo | `ActivationWtNisoMessage1` relayed unchanged | 232 |
+| 20 | `ActivationWtPeerMessage1` | WT → Peers | `ReplacementCertificate` relayed unchanged to each other peer | 422 |
+| 21 | `ActivationPeerWtMessage1` | Peers → WT | Each peer's `SignedMessage<ActivationInstallReceipt>` under `Boomerang/boomletwo/key_installation_receipt` | 232 |
+| 22 | `ActivationWtNisoMessage1` | WT → Niso | `ActivationPeerWtMessage1` relayed unchanged | 232 |
+| 23 | `ActivationNisoBoomletwoMessage2` | Niso → Boomletwo | `ActivationWtNisoMessage1` relayed unchanged | 232 |
+| 24 | `ActivationWtSarMessage1` | WT → SAR | `(setup_instance_id: bytes32, backup_boomlet_pubkey: bytes33, sar_certificate_envelope: CbcCmacEnvelope<ReplacementCertificate>)` | 558 |
+| 25 | `ActivationSarWtMessage1` | SAR → WT | `CbcCmacEnvelope<SignedMessage<ActivationInstallReceipt>>` | 296 |
+| 26 | `ActivationWtNisoMessage2` | WT → Niso | `ActivationSarWtMessage1` relayed unchanged | 296 |
+| 27 | `ActivationNisoBoomletwoMessage3` | Niso → Boomletwo | `ActivationSarWtMessage1` relayed unchanged | 296 |
 
 `N`, `M` and `P` are the UTF-8 byte lengths of `network`, `mnemonic` and
 `passphrase` in step 1.
@@ -104,14 +123,36 @@ at the receive boundary, then decode exactly the type for the transition.
 Start in `BACKUP_INACTIVE` returns the volatile `ActivationBoomletwoIsoMessage1`
 (148 bytes). Start or resume in `ACTIVATING` returns the saved
 `ActivationBoomletwoIsoMessage2` (1,096 bytes). In `BOOMLET_READY`, either command
-returns `ActivationBoomletwoIsoMessage3` (104 bytes).
+returns `ActivationBoomletwoIsoMessage3` (526 bytes). Iso relays the certificate
+unchanged to ST. ST verifies that its inner signed message equals the one from
+the approved query and verifies the outer signature using that query's
+Boomletwo key. The paired key must match the original and differ by x-coordinate
+from the replacement. ST durably installs the key and certificate, completes the
+pending attempt and displays `ActivationStOutput2`. The user connects
+Boomletwo to Niso and sends `ActivationNisoInput1` in response.
 
-Recipients are the other peers, the paired ST, the active WT and the setup-bound
-SAR. Each installs the certificate independently and signs its own receipt with
-its recognized identity key. Each peer uses its current accepted key. Niso
-checks a receipt against the intended recipient's recognized key, setup ID and
-certificate digest when tracking delivery. Recipients enforce installation
-before accepting new protocol actions under the replacement identity.
+The other peers, active WT and setup-bound SAR install the certificate
+independently and sign receipts with their recognized identity keys. Each
+peer uses its current accepted key. Niso relays the complete packet to WT.
+WT verifies the certificate against its setup records before using the
+certified replacement key to open the delivery envelope. It verifies the
+`wt_delivery` signature and matches the signed digest to the visible certificate
+before installing the key or distributing the certificate. WT sends the verified
+certificate to the other peers and routes the padding unchanged to the
+setup-bound SAR. SAR authenticates and decrypts it using the
+forwarded replacement key, checks the enclosed certificate against the setup ID
+and replacement key in the relay, and verifies the certificate against its
+rescue registration before installing it.
+
+WT verifies each peer's signed receipt and relays it unchanged. WT and Niso
+relay SAR's encrypted receipt unchanged. Niso prevalidates the
+visible fields before relaying each receipt. In `BOOMLET_READY`, Boomletwo decrypts the SAR envelope
+with the setup-bound SAR key and matches each receipt signer to exactly one
+expected recipient using its authenticated records. It verifies the signature
+domain, setup ID and digest of the saved certificate before recording
+installation for that recipient. An exact retry preserves the record.
+Recipients enforce installation before accepting new protocol actions under the
+replacement identity.
 
 Peers and WT initialize their identity slots from the authenticated setup peer
 records. ST initializes its paired slot from the enrolled Boomlet key and
@@ -137,7 +178,8 @@ encoding of its stored `normal_pubkey_0`. [SPEC key encodings](../../../spec/SPE
 | `activation_request_signed_by_normal_0` | Normal key on Iso | `Boomerang/boomletwo/activation_authorization` | Exact outstanding `ActivationRequest` | 311 |
 | `activation_st_response_signed_by_st` | Paired ST identity key | `Boomerang/boomletwo/activation_st_response` | `ActivationStResponse` | 260 |
 | `replacement_certificate` | Boomletwo's own identity key | `Boomerang/boomletwo/key_acceptance` | Complete saved `signed_replacement` | 422 |
-| `activation_install_receipt_signed_by_recipient` | Recipient identity key | `Boomerang/boomletwo/key_installation_receipt` | `ActivationInstallReceipt` | 232 |
+| `signed_wt_delivery` | Boomletwo's own identity key | `Boomerang/boomletwo/wt_delivery` | `PaddedMessage{content: certificate_digest, padding: sar_certificate_envelope}` | 682 |
+| `signed_install_receipt` | Peer Boomlet, active WT or setup-bound SAR identity key | `Boomerang/boomletwo/key_installation_receipt` | `ActivationInstallReceipt` | 232 |
 
 `query_digest` is `sha256(canonical_encode(activation_st_query_packet))`, with
 both fields of the exact `ActivationStQueryPacket` in order. `certificate_digest`
@@ -147,6 +189,9 @@ is `sha256(canonical_encode(replacement_certificate))`, including both signature
 | --- | --- | --- | --- | ---: | ---: | ---: |
 | `encrypted_query` | `boomletwo` → `st` | `canonical_encode("boomletwo_activation_st_query")` | `ActivationStQuery` | 753 | 768 | 824 |
 | `activation_st_response_envelope` | `st` → `boomletwo` | `canonical_encode("boomletwo_activation_st_response")` | `SignedMessage<ActivationStResponse>` | 260 | 272 | 328 |
+| `sar_certificate_envelope` | `boomlet` → `sar` | `canonical_encode("boomletwo_sar_installation", setup_instance_id)` | `ReplacementCertificate` | 422 | 432 | 488 |
+| `wt_delivery_envelope` | `boomlet` → `wt` | `canonical_encode("boomletwo_wt_delivery", setup_instance_id)` | `SignedMessage<PaddedMessage>` | 682 | 688 | 744 |
+| `sar_install_receipt_envelope` | `sar` → `boomlet` | `canonical_encode("boomletwo_sar_installation_receipt", setup_instance_id)` | `SignedMessage<ActivationInstallReceipt>` | 232 | 240 | 296 |
 
 Plaintext size is the canonical encoding size. PKCS#7 padding gives a
 ciphertext size of `16 × (floor(plaintext_size / 16) + 1)`. The canonical
@@ -159,7 +204,8 @@ for the setup, then uses the signed Boomletwo key as the peer key. It authentica
 the envelope before decrypting. It checks that the decrypted request's setup ID
 and replacement pair equal the signed fields. Both directions use fresh IVs for
 new messages and return the same saved envelope on exact retry. Iso relays the
-packets by value. [SPEC channel and envelope rules](../../../spec/SPEC.md#94-ecdh-and-key-derivation)
+packets by value. The delivery channels use the replacement Boomlet key and
+the corresponding active WT or setup-bound SAR key. [SPEC channel and envelope rules](../../../spec/SPEC.md#94-ecdh-and-key-derivation)
 
 Boomletwo verifies Iso's signature against the outstanding request on the
 current connection before it reserves durable storage and uses the imported
@@ -188,15 +234,16 @@ status values.
   certificate, duress flag, pending ordinary placeholder gate and successful
   local status before returning that status.
   Exact retries return the saved next output.
-  Niso's certificate read returns the saved public certificate in `BOOMLET_READY`.
-- ST keeps one outstanding display state for its enrolled setup and the exact
-  query digest. It retains the display maps for an outstanding query and the
-  exact response envelope once produced. Exact retries return the saved
-  display or response. ST admits a new query while the peer's replacement slot
-  is unused and no conflicting input is outstanding. A conflicting query leaves
-  the saved display state pending.
-- Each recipient selects the slot from its authenticated setup binding to the
-  original Boomlet key. It returns the retained receipt for the exact saved
+  On Niso's certificate read in `BOOMLET_READY`, Boomletwo commits the delivery
+  packet for the active WT before output. Exact retries return that packet.
+- ST keeps one outstanding attempt with its authenticated `signed_replacement`,
+  query digest and display maps. It retains the exact response envelope once
+  produced. Exact query retries return the saved display or response. ST
+  admits a new query while the replacement slot is unused and no conflicting
+  input is outstanding. An exact retry of the installed certificate returns
+  the same prompt.
+- Each network recipient selects the slot from its authenticated setup binding
+  to the original Boomlet key. It returns the retained receipt for the exact saved
   certificate before testing a new predecessor. A new certificate requires the
   currently accepted key to match the original key and the position's replacement
   slot to be unused. Both signatures, their respective domains, the setup ID and
@@ -204,6 +251,10 @@ status values.
   x-coordinate. A recipient rejects a target matching the original or accepted
   x-coordinate of any other peer position in its authenticated setup records.
   The accepted key, exact certificate and exact signed receipt commit together.
+  WT retains the verified delivery packet and resumes pending peer and SAR
+  deliveries on an exact retry.
+  SAR includes the exact encrypted receipt in that commit and returns it on an
+  exact retry.
 - Failed validation preserves the saved stage and accepted identity. Apply the
   setup's bounds before allocation. Validate exact payload types and collection
   sizes during decoding. Reserve recovery records before irreversible writes.

@@ -6,109 +6,209 @@
 | Draft | Dec 10, 2026 · @Erik |
 | Baseline | `cogwheel26/boomerang_design` @ `boomletwo-activation` (0f6cd90) |
 
-The user runs ST replacement offline on Iso. Iso authorizes re-pairing with the normal key, and the new ST authenticates Boomlet and presents a duress check before Boomlet commits the new ST key. If a designated Boomletwo exists, it uses the same signed authorization to synchronize in the same Iso session or later through Niso. The change applies to one peer and requires no distribution to other peers, WT or SAR.
-
-## Dependencies
-
-| Where the binding lives | What it holds | Source | Effect of losing the ST |
-| --- | --- | --- | --- |
-| ST | `st_identity_privkey`, enrolled `boomlet_identity_pubkey`, the 193-entry vocabulary | ST README and setup diagram `SetupIsoStMessage1` | The user loses the device. Capture may allow key extraction (AR-32). |
-| ST (activation draft) | `setup_instance_id`, original Boomlet key, the peer's replacement slot and any installed certificate | Boomletwo wire contract, "Recipients" | A new ST must rebuild this, or it cannot verify `signed_replacement` |
-| Boomlet | `st_identity_public_key`, outstanding ST nonces, any `rotation_state` holding a recorded ST approval | SPEC §7.1, §16.7 | Tx review, duress checks, setup review and rotation all stall |
-| Boomletwo | `st_identity_public_key` copied in `BoomletBackupState` | SPEC §10 (schema 23) | Activation needs the paired ST, so the backup cannot be activated |
-| Consent rotation | Signed ST approval is the only authority (no normal key) | ADR 0009 | The peer cannot replace an observed consent set |
+The user starts ST replacement on offline Iso. Iso authorizes the change
+with the existing normal key and relays the active Boomlet's identity public
+key to the new ST. If the setup has a designated inactive Boomletwo, the user
+authorizes the same ST key on that device in a separate exchange.
 
 ## Preconditions
 
-Boomlet is in `BOOMLET_READY` and IDLE, with no `approved_withdrawal_id`. If a `rotation_state` exists, it has either no recorded ST approval (the volatile query is discarded, as §16.7 already requires on pairing changes) or a recorded approval whose remaining duties are kept. Before setup completes, a lost ST means the setup attempt is abandoned and restarted (SPEC §12). If the ST is lost during `DIGGING`, the withdrawal stalls at its next duress check. The safe default is explicit abandonment, then re-pairing in IDLE.
+User connects the active Boomlet to Iso and has a blank ST available. Boomlet
+must be in `BOOMLET_READY` and `IDLE`, with no `approved_withdrawal_id`. If
+ST is lost during `DIGGING`, the user must complete withdrawal abandonment
+and return to `IDLE` before re-pairing. A backup accepts replacement in
+`BACKUP_INACTIVE`.
 
-## Durable state
-
-Boomlet initializes `st_epoch: u32` to 0 at setup. Boomletwo receives the epoch in the backup. The ST pairing record holds `setup_instance_id`, the original Boomlet key, the currently accepted key, any installed replacement certificate and `st_epoch`.
-
-## Authorization request
-
-```text
-StReplacementRequest {            // returned by Boomlet, volatile, one per Iso connection
-  setup_instance_id: bytes32,
-  boomlet_identity_pubkey: bytes33,    // currently accepted identity for this peer
-  boomletwo_identity_pubkey: bytes33?, // designated backup, if any
-  old_st_identity_pubkey: bytes33,
-  new_st_identity_pubkey: bytes33,     // supplied by Iso from the new ST's QR
-  st_epoch: u32,                       // current + 1
-  boomlet_nonce: bytes32
-}
-
-st_replacement_authorization := sign_message(
-  normal_privkey,                      // even-Y scalar, as in the activation contract
-  "Boomerang/st/replacement_authorization",
-  StReplacementRequest
-)
-```
+Setup and replacement use the trusted Iso key relay from SPEC §13.3. New ST
+keeps its own identity private key and the active Boomlet's identity public
+key as its pairing state.
 
 ## Replacement steps
 
-[ST replacement sequence diagram](../../wip/proposals/st_replacement/st_replacement_diagram.puml)
+[ST replacement sequence diagram](st_replacement_diagram.puml)
 
-1. **New ST initializes.** It generates `st_identity_privkey` and outputs `st_new_pubkey` and a fresh `st_nonce` by QR. Until it holds a pairing record, it accepts only the pairing offer.
-2. **User starts on Iso.** The user enters `network`, `mnemonic`, `passphrase` and `milestone_block_collection`. Iso sends `ST_REPLACE_START(st_new_pubkey)` to Boomlet.
-3. **Boomlet returns the request.** It returns `StReplacementRequest` with a fresh `boomlet_nonce`, plus `boomerang_params` and any installed replacement certificate. The request is held in volatile memory for this connection only. A repeated start returns the same request, and a new connection gets a new nonce.
-4. **Iso verifies and signs.** Iso reconstructs the descriptor from `boomerang_params.peer_ids` and the milestones. It checks that its `normal_pubkey` and the Boomlet key each appear once, at the same peer position, and shows the user the descriptor's address or setup fingerprint. The user compares it with the funded address or the setup card. Only after a match does Iso sign `st_replacement_authorization`.
-5. **Boomlet admits the replacement attempt.** Boomlet checks the signature against its stored `normal_pubkey` and checks exact equality with its outstanding request. It then atomically enters `ST_REBINDING` and saves the request, the signature and a `StPairingOffer`. While in `ST_REBINDING`, Boomlet suspends all operations that use the old ST key. The offer carries three fields.
+1. The user starts replacement on Iso and enters the setup's normal-key
+   recovery inputs. Iso reconstructs the normal private key using SPEC §9.7.1
+   and prompts the user to present the new ST's key QR.
+2. The user selects the replacement key display on the new ST. An unpaired
+   ST generates an identity key if it has none and durably stores the
+   private key before displaying `st_new_pubkey` by QR. While unpaired,
+   ST displays the same key on each selection. A paired ST never displays
+   a replacement key. Iso scans the key QR, then requests a challenge
+   from Boomlet.
+3. Boomlet supplies its `setup_instance_id` and a fresh nonce for the current
+   Iso connection. Iso signs the setup ID, the new ST public key and the nonce.
+4. Boomlet verifies the normal-key signature, its setup ID and its outstanding
+   nonce, validates the new ST public key, and rechecks that it is ready and idle.
+   It consumes the nonce and atomically replaces the paired ST key. It clears
+   outstanding ST nonces, volatile queries and channel caches. It preserves
+   the consent set, counter, `under_duress` and recorded delivery duties.
+   After commit, Boomlet returns its identity public key and a confirmation
+   envelope encrypted for the new ST key.
+5. Iso relays both fields to ST unchanged. ST validates the Boomlet key
+   encoding and derives the Boomlet-to-ST channel keys using its own
+   private key. ST decrypts the envelope with context
+   `canonical_encode("st_replacement_confirmation")` and requires
+   `magic: "st_replacement_installed"`. Only after those checks pass
+   does an unpaired ST durably record the Boomlet key and display
+   paired. A paired ST accepts a valid repeat of its own pairing and
+   shows the same confirmation. It rejects a different Boomlet key.
+   On failure, ST records nothing and displays failure.
+6. Iso waits for the user to choose connected, no Boomletwo, or ST pairing
+   failed. After a failure, the user opens a fresh Iso connection and
+   restarts at step 1 with the intended ST. Boomlet installs the intended
+   key in place of the mistaken key.
+   Choosing no Boomletwo ends the Iso session. After seeing ST's pairing
+   confirmation, the user attaches the designated backup if one exists
+   and selects connected on Iso. Only that choice starts the backup
+   exchange. Iso requests a challenge from Boomletwo, which supplies its
+   own setup ID and nonce. Iso checks that the setup ID matches the one
+   received from Boomlet, then signs a new authorization for the same
+   `st_new_pubkey`. Boomletwo verifies the
+   authorization against its own stored normal key, setup ID and connection
+   nonce, validates the ST key, and rechecks its inactive role. It consumes
+   the nonce and atomically replaces the paired ST key. It clears any
+   outstanding ST nonces, volatile queries and channel caches and preserves
+   its consent and delivery state. Boomletwo returns its own identity public
+   key to Iso, which displays the backup pairing confirmation to the user.
+   Boomletwo installs the key the user has already seen confirmed on ST.
+7. The user should rotate the consent set through the new ST after pairing
+   the applicable devices. Rotation begins with its ordinary current-set
+   challenge under SPEC §16.7.
 
-   - `signed_offer := sign_message(boomlet_identity_privkey, "Boomerang/st/pairing_offer", (setup_instance_id, st_new_pubkey, st_nonce, st_epoch, boomlet_nonce))`
-   - an encrypted `MessageWithNonce{DuressCheckSpace, duress_check_nonce}` on the new `boomlet`→`st` channel, context `canonical_encode("st_replacement_challenge", setup_instance_id)`
-   - the ordered setup seed fields and any replacement certificate.
-6. **Iso relays the offer to the new ST.**
-7. **New ST authenticates Boomlet and shows the review.** The ST rebuilds `BoomerangParamsSeed` and recomputes `setup_instance_id` under SPEC §13.6. It finds the Boomlet key from the seed or from a valid replacement certificate whose inner signer is the seed's key. The ST verifies `signed_offer` under that key against its own `st_nonce` and `st_new_pubkey`. It then shows the setup fingerprint, the peer position, "Replace Secure Terminal" and the duress challenge. The display omits the consent counter as in ordinary queries under ADR 0010.
-8. **User confirms and answers.** The user checks the fingerprint, confirms replacement and answers the challenge. Boomlet keeps the existing consent set.
-9. **ST signs and saves the pairing record.** The ST signs `StPairingResponse{boomlet_nonce, digest(offer), confirmed, indices}` with its new key and encrypts it on the `st`→`boomlet` channel. It commits the pairing record before output. This signature also serves as proof that the ST holds its key.
-10. **Boomlet commits the replacement.** Boomlet verifies the response against the saved attempt and resolves the indices. It ORs any mismatch into `under_duress`. Then, atomically, it sets `st_identity_public_key := st_new_pubkey` and `st_epoch += 1`, clears outstanding ST nonces and channel caches, saves the `StRebinding` record (authorization + `signed_offer` + ST response), and sets `backup_st_sync_pending` if a backup exists. Both answer outcomes return the same completion status, with the same lengths and timing class.
-11. **Boomletwo syncs.** In the same Iso session or later via Niso, Boomlet sends the `StRebinding` record. Boomletwo is inactive and holds `normal_pubkey`, the copied Boomlet key and its own `st_epoch`. It verifies the normal-key signature, then checks that `boomletwo_identity_pubkey` is itself, that `old_st_identity_pubkey` equals its stored key and that `st_epoch` is its value + 1. It then verifies the Boomlet offer and the ST response, which proves possession of the new ST key. It commits the new key and epoch, and returns a signed `StRebindingAck`. Boomlet verifies the ack and clears `backup_st_sync_pending`.
-12. **Follow-up.** Boomlet refuses `BEGIN_ROTATION()` while `backup_st_sync_pending` is set. It surfaces the flag on every Niso status. The user should then rotate the consent set through the new ST, whether the old ST was destroyed, lost or captured. Any `under_duress` set in step 10 goes out with the next ordinary withdrawal placeholder, as for IDLE rotation.
+## Message definitions
 
-## Retries and cancellation
+The numbered messages match the sequence diagram. Parenthesized fields form
+an ordered canonical tuple, including single-field tuples. A
+`SignedMessage<StReplacementAuthorization>` is sent as the signed object.
+Each `magic` field is ASCII `text` fixed to the literal shown. Identity
+public keys are canonical compressed secp256k1 points. Iso and ST exchange
+messages by QR. User inputs and displays are local to the named device.
 
-Before Boomlet accepts the normal-key signature, nothing is durable, and a closed connection voids the nonce. After acceptance, a start or resume returns the exact saved offer. After commit, it returns the completion status. ST refusal stays local to the ST, and Boomlet stays in `ST_REBINDING`. Cancelling an admitted attempt requires another normal-key signature over `(boomlet_nonce, "cancel")`. Cancellation keeps any duress recorded so far.
+`network` is `mainnet`, `testnet`, `signet` or `regtest`. `account` and
+`key_index` are `u32` values below 2³¹ and default to zero. `mnemonic` is
+the setup's BIP39 phrase. `passphrase` follows the setup key derivation and
+can be empty.
+
+The normal-key signature uses the even-Y scalar and encodes its signer as
+`0x02 || normal_pubkey_0`, where `normal_pubkey_0` is the stored x-only
+public key. The target verifies the exact shape, signer, domain and active
+`PROTOCOL_VERSION` under SPEC §§8 and 9.3.
+
+```text
+StReplacementAuthorization = (
+  setup_instance_id: bytes32,
+  st_new_pubkey: bytes33,
+  st_replacement_nonce: bytes32
+)
+
+st_replacement_authorization_signed_by_normal_0 := sign_message(
+  normal_privkey_0,
+  "Boomerang/st/replacement_authorization",
+  st_replacement_authorization
+)
+
+st_replacement_confirmation := cbc_cmac_encrypt(
+  channel_keys(boomlet_identity_privkey, "boomlet", st_new_pubkey, "st",
+               boomlet_identity_pubkey, st_new_pubkey),
+  canonical_encode("st_replacement_confirmation"),
+  (magic: "st_replacement_installed")
+)
+```
+
+| Step | Message | Sender → receiver | Exact payload |
+| --- | --- | --- | --- |
+| 1 | `StReplacementIsoInput1` | User → Iso | `(magic: "st_replacement_start", network: text, account: u32, key_index: u32, mnemonic: text, passphrase: text)` |
+| 2 | `StReplacementIsoOutput1` | Iso → User | `(magic: "st_replacement_present_st_key")` |
+| 3 | `StReplacementStInput1` | User → ST | `(magic: "st_replacement_display_st_key")` |
+| 4 | `StReplacementStIsoMessage1` | ST → Iso | `(st_new_pubkey: bytes33)` |
+| 5 | `StReplacementIsoBoomletMessage1` | Iso → Boomlet | `(magic: "st_replacement_start")` |
+| 6 | `StReplacementBoomletIsoMessage1` | Boomlet → Iso | `(setup_instance_id: bytes32, st_replacement_nonce: bytes32)` |
+| 7 | `StReplacementIsoBoomletMessage2` | Iso → Boomlet | `SignedMessage<StReplacementAuthorization>` signed by the normal key over the `st_replacement_nonce` in step 6 |
+| 8 | `StReplacementBoomletIsoMessage2` | Boomlet → Iso | `(boomlet_identity_pubkey: bytes33, st_replacement_confirmation: CbcCmacEnvelope)` |
+| 9 | `StReplacementIsoStMessage1` | Iso → ST | The tuple from step 8, relayed unchanged |
+| 10 | `StReplacementStOutput1` | ST → User | `(magic: "st_replacement_st_paired")` or `(magic: "st_replacement_st_failed")` |
+| 11 | `StReplacementIsoInput2` | User → Iso | `(magic: "st_replacement_boomletwo_connected")`, `(magic: "st_replacement_no_boomletwo")`, or `(magic: "st_replacement_st_failed")` |
+| 12 | `StReplacementIsoBoomletwoMessage1` | Iso → Boomletwo | `(magic: "st_replacement_start")` |
+| 13 | `StReplacementBoomletwoIsoMessage1` | Boomletwo → Iso | `(setup_instance_id: bytes32, st_replacement_nonce: bytes32)` |
+| 14 | `StReplacementIsoBoomletwoMessage2` | Iso → Boomletwo | `SignedMessage<StReplacementAuthorization>` signed by the normal key over the `st_replacement_nonce` in step 13 |
+| 15 | `StReplacementBoomletwoIsoMessage2` | Boomletwo → Iso | `(boomletwo_identity_pubkey: bytes33)`, using the backup's own identity |
+| 16 | `StReplacementIsoOutput2` | Iso → User | `(magic: "st_replacement_boomletwo_paired")` |
+
+## Cancellation
+
+Under proposed SPEC §18.6, the user can cancel either exchange by closing its Iso
+connection before the target installs the new ST key. The target discards
+the pending nonce and keeps its current pairing. Cancelling the backup
+exchange leaves Boomlet's new pairing in place.
+
+## Retries and interrupted rotation
+
+Each target holds one volatile challenge per Iso connection and returns it
+on repeated starts before acceptance. The target serializes authorization
+with its state transitions. It accepts one authorization per connection
+and consumes the nonce on acceptance. An exact retry on the same connection
+returns the same reply. A disconnect or reset discards the challenge and
+any cached reply. After a reconnect, Iso obtains a fresh nonce and signs
+again for the same ST key. For a fresh authorization of the installed key,
+Boomlet returns its public key and a newly encrypted confirmation with a
+fresh IV and the same content. Boomletwo returns its public key. Both
+devices preserve the key and newer queries on this path.
+
+If Boomlet has recorded a rotation approval and still awaits new-set input,
+the replacement write retires that input and its old queries and releases
+the pause. Boomlet keeps the approval as history and preserves the consent
+set, counter and recorded duress, so a new rotation can start with a fresh
+request.
+
+If Boomlet has committed a consent-set update and awaits its backup
+receipt, finish delivery from the exact saved packet before replacing the
+source's key with a different key. The saved approval and device packet
+supply the authorization for that recovery. While Boomletwo is unavailable,
+a different ST key cannot be installed.
+
+If the user skips the backup update, the next rotation can reach
+`waiting_receipt` before Boomletwo rejects the new ST's approval under
+its stale pairing. Run the backup exchange for the currently paired ST
+and retry the exact saved consent-set packet under SPEC §16.7. If the Iso
+session ended, recovery requires the previously scanned ST public key.
+Use it to repeat the source exchange for the setup ID, then run the backup
+exchange.
 
 ## Simultaneous loss of Boomlet and ST
 
-The proposed recovery path uses the designated inactive Boomletwo in place of Boomlet for steps 2–10, then activates Boomletwo with the new ST. The activation prerequisites for this path are open.
-
-## Open decisions and integration details
-
-- Should the user compare the funded address, a fingerprint recorded at setup, or both in step 4? A setup card requires the ST to show the fingerprint during setup.
-- Should consent rotation require another normal-key authorization for a period after re-pairing?
-- Should re-pairing be allowed during `DIGGING` with the same pause semantics as rotation, or only in IDLE as proposed?
-- Define how Iso passes the new ST's `st_nonce` to Boomlet so Boomlet can sign the pairing offer.
-- Define the activation prerequisites for an inactive Boomletwo when the source Boomlet and ST are both unavailable. Account for a pending ST synchronization record that Boomletwo has yet to receive.
+An inactive Boomletwo can verify a fresh normal-key authorization and
+replace its paired ST key locally. Recovery when the active Boomlet is
+also lost still needs a way to establish the expected source Boomlet
+identity on the new ST for activation. This procedure covers pairing the
+backup during an active Boomlet ceremony.
 
 ## Integration changes
 
-| Area | Change |
+| Area | Proposed change |
 | --- | --- |
-| SPEC §7.1, §10 | `st_epoch` in Boomlet state and `BoomletBackupState`. New schemas `StReplacementRequest`, `StPairingOffer`, `StPairingResponse`, `StRebinding`, `StRebindingAck` |
-| SPEC §9.3, §9.6, §9.8 | Domains `Boomerang/st/replacement_authorization`, `.../pairing_offer`, `.../pairing_response`, `.../rebinding_ack`. Envelope contexts `st_replacement_challenge` / `st_replacement_response` with `setup_instance_id` |
-| SPEC §12 | `ST_REBINDING` as a side state of `BOOMLET_READY` |
-| SPEC §16.7 | Rotation is blocked while `backup_st_sync_pending` is set. Pairing change keeps the recorded approval and its duties. |
-| SPEC §18 | New §18.6 "ST replacement" with the retry and cancellation rules, and a recommendation to rotate the consent set afterwards |
-| Boomletwo activation | Allow re-pairing on an inactive Boomletwo. The ST pairing record carries over any installed certificate. |
-| ST README | Pairing-record storage, `st_nonce`, blank-device mode that accepts only a pairing offer |
-| ADR | One ADR for normal-key ST authority, its trade-off and the rotation recommendation |
+| SPEC §9.3 and §10 | Add the `Boomerang/st/replacement_authorization` domain and ordered authorization tuple. |
+| SPEC §16.7 | Define retirement of recorded but uncommitted rotation input on successful replacement and retain the exact recovery path for committed packets. |
+| SPEC §18 | Specify the IDLE swap, the separate inactive-backup exchange, retries and the rotation recommendation. |
+| ST procedure | Use the setup key relay for a new ST. |
+| Boomletwo activation | Activation, when specified, defines what it needs from ST and how a replaced ST obtains it. |
 
 ## Validation cases
 
 | Case | Exercise | Required result |
 | --- | --- | --- |
-| ST-T01 | Re-pair with the real Boomlet; check tx review, duress check and rotation on the new ST | All work. The old ST gets `AUTHENTICATION_FAILED`. |
-| ST-T02 | Present a look-alike Boomlet with copied public `boomerang_params` | The ST rejects `signed_offer`. Iso's descriptor check fails if the params are altered. |
-| ST-T03 | Replay an authorization from a closed connection, with the wrong `old_st` or epoch | Rejected. No durable change. |
-| ST-T04 | Compare safe and wrong answers | Same messages, lengths and status. Wrong answer gives sticky `under_duress`, delivered on the next withdrawal. |
-| ST-T05 | Skip the Boomletwo sync, then attempt rotation and activation | Rotation blocked. Activation fails closed until synced, and the pending flag is visible. |
-| ST-T06 | Lose Boomlet and ST, re-pair the inactive Boomletwo, then activate | Activation succeeds with the new ST, and both duress checks are recorded |
-| ST-T07 | Interrupt every write and reply | Exact saved outputs. No epoch is consumed twice. |
-| ST-T08 | Re-pair with a `rotation_state` holding a recorded approval | Duties, gates and `under_duress` kept |
-| ST-T09 | Re-pair, sync Boomletwo, then rotate the consent set through the new ST | Rotation completes on both devices. The previous set is no longer the safe answer. |
+| ST-T01 | Re-pair with the active Boomlet, then run transaction review and an ordinary duress check through the new ST. | The new ST works. Boomlet rejects new messages authenticated under the former ST key. |
+| ST-T02 | Substitute a look-alike device or alter the public key received through the trusted relay. | ST records the key supplied by Iso only with a valid confirmation envelope. Identifying the intended device depends on trusted attachment and key relay. |
+| ST-T03 | Replay an authorization on another connection or on the other device, change the setup ID or ST key, or supply a wrong signature or malformed key. | The target rejects the input without a lasting state change. |
+| ST-T04 | Replace ST with each stored value of `under_duress`. | Both cases use the same messages and lengths. The consent set, counter and stored flag carry forward. A pending duress signal goes out with the next ordinary withdrawal placeholder. |
+| ST-T05 | Skip pairing Boomletwo and start consent rotation. Then pair it and retry the saved packet. | Boomlet may reach `waiting_receipt`. The stale backup rejects the approval. After re-pairing, the exact retry completes with one counter advance per device. |
+| ST-T06 | Lose the source Boomlet and ST, then authorize a key change on the inactive Boomletwo. | The inactive key update requires the normal key and a fresh backup nonce. Activation still requires the source identity enrollment and its own duress check. |
+| ST-T07 | Interrupt before commit or lose either device's key reply after commit. Repeat on the same or a new connection. | A failed write leaves the previous pairing intact. Exact live retries return the same reply. A reconnect requires fresh authorization. Boomlet encrypts a new confirmation with a fresh IV. Authorizing the installed key preserves newer queries. |
+| ST-T08 | Replace ST in IDLE while a rotation awaits new-set input. Separately, attempt replacement while a committed packet awaits its backup receipt. | Retire unfinished input and preserve its approval and recorded duress without advancing the counter. Finish a committed packet through exact delivery before a different key can be installed. Both paths work without a response from the old ST. With Boomletwo unavailable, a different key stays blocked. |
+| ST-T09 | Pair both devices, then rotate the consent set through the new ST. | Rotation checks the current set and completes on both devices with the new set. |
+| ST-T10 | Cancel each exchange before key installation, then retry its signed authorization on a new connection. | The target keeps its current pairing and rejects the old nonce. Cancelling the backup exchange preserves Boomlet's new pairing. |
+| ST-T11 | Scan another blank ST's key, then relay Boomlet's reply to the intended ST. | The intended ST shows failure and records nothing. Rerunning with its key succeeds and replaces the mistaken key on Boomlet. |
+| ST-T12 | Present a paired ST for replacement, or relay a different Boomlet key to it. | The ST displays no replacement key and rejects the different key. A repeat of its own pairing shows the same confirmation. |
 
 ## Rejected alternatives
 

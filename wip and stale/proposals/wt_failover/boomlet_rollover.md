@@ -1,260 +1,280 @@
-# Boomletwo recovery from self-contained pings
+# Boomletwo replication and recovery
 
-A self-contained ping can carry the state needed to interpret and resume a
-DIGGING checkpoint. Boomletwo can remain offline while peers, WT and Niso retain
-the packet. ST participates in its ordinary user interactions and an eventual
-recovery review, with no continuous recording duty.
+The designated backup is a synchronous replica of the honest logical peer.
+This profile extends [SPEC](../../../spec/SPEC.md) and [WT failover](README.md).
+The [replica contract](replica_contract.md) defines the lifecycle records,
+private image, output inventory and transport bounds.
 
-This proposal extends [SPEC.md](../../../spec/SPEC.md) and the [WT failover
-profile](README.md). Their requirements apply unless explicitly changed below.
-After the original Boomlet becomes unavailable, Boomletwo activates through the
-[lifecycle procedure](../Cannon_boomletwo_lifecycle_proposal.md). It performs an
-independent duress check and signs a replacement certificate using the imported
-Boomlet identity key and its own identity key. Checkpoint evidence supplies
-withdrawal state for recovery.
+## Selected recovery policy
 
-## High-level flow
+A backed source needs its designated Boomletwo for every accepted security
+transition. The backup may remain disconnected only while that source performs
+no transitions. ST participates in user interactions and retains its outstanding
+query and frozen answer; it has no per-pong recording duty. Peers that chose a
+signed backup skip retain ordinary WT failover without this dependency.
 
-1. Encrypt a bounded recovery checkpoint to the designated Boomletwo and bind it
-   into an ordinary signed ping.
-2. Have Niso, WT and peers retain the ping bundle while normal DIGGING continues.
-3. After source loss, verify the checkpoint, setup binding, SAR duty and recorded WT head.
-4. Perform the activation duress check, obtain the exact SAR acknowledgment and
-   distribute the doubly signed key replacement certificate. Recipients durably
-   select Boomletwo's identity for future actions by that peer.
-5. Account for later security state, restore progress under a conservative
-   threshold and resume ordinary protocol gates. Incomplete recovery evidence
-   blocks withdrawal progress and signing.
+An authentic old snapshot cannot establish the absence of later duress, a consent
+change, a WT COMMIT or a signing fragment. Four colluding peers and a malicious
+WT can present the same old packet in each history. Requiring them to claim
+completeness cannot distinguish the histories. The protected replica supplies
+this missing witness before the source accepts any transition or exposes output.
+Missing protected replica state blocks activation and primary-path recovery.
 
-## 1. Packet and setup binding
+An initialized withdrawal retains its original mystery exactly, with its actual
+counter and reached state. No recovery mystery is generated. For an unreached state the remaining
+valid progress is `mystery - counter`, unchanged by replacement. Historical pongs,
+ping counts, WT changes and offline time add no progress. A raw independent draw
+against restored counter credit can finish immediately and is forbidden.
 
-The SPEC Section 13.10 backup fixes the only eligible Boomletwo and immutable
-setup policy. Only peers that chose backup create these checkpoints; other
-peers retain ordinary WT failover. Recovery cannot select another target or
-change immutable setup policy. Consent state may change under SPEC Section 16.7.
+## Setup import
 
-A recovery-capable ping bundle contains:
+At `SAR_READY`, the user chooses the signed SPEC backup skip or authorizes one
+designated Boomletwo through Iso. Iso verifies the SPEC Section 13.10 descriptor
+and SAR evidence and signs `BwImportAuthorization` with the setup normal key.
+The authorization binds the setup, source, target, import attempt and immutable
+policy. The source verifies it and reserves the target before handing the exact
+encrypted import to Iso for transfer. The reservation stays occupied if delivery
+or a write is unresolved.
 
-- the ordinary ping header and exact encrypted SAR placeholder;
-- a bounded checkpoint encrypted and authenticated directly to the designated
-  Boomletwo under the SPEC cryptographic profile;
-- a commitment to that ciphertext inside the ping's existing signed content.
+Boomletwo verifies the import, commits the initial replica and becomes
+`STANDBY` in one transaction with the exact `BwImportReceipt` and
+`BackupDone`. Iso relays both results to the source. The source verifies the
+target's signature and matches the receipt to its saved authorization and
+encrypted import before recording the pair. An exact retry returns the saved
+results. The final setup checkpoint and subsequent source outputs cross the
+replica barrier before release.
 
-The ciphertext is a detached part of the same bundle. The commitment lets peers
-forward the signed ping without copying a large private checkpoint into every
-collection. The bundle itself includes the bytes, not only a URL or hash. Any
-holder can supply it, but no holder gains recovery authority.
+## Serialized source updates
 
-Bind the encryption to the profile, setup, target, approved withdrawal ID, ping
-sequence and checkpoint format. The header, checkpoint and placeholder must
-agree. Apply SPEC IV and retry rules, and authenticate retained ciphertext before
-decryption.
+`replica_sequence` is a protected u64, initially zero. Its initial digest commits
+the target-bound import and policy. Each `BwUpdate` binds setup, next sequence,
+previous update digest, complete successor image, exact output batch and any
+paired maintenance request. Its signed canonical digest links the journal.
+Signatures and all private data are inside the encrypted fixed-size frame.
 
-The checkpoint contains the actual counter, initialized status, original mystery
-if the selected delay policy uses it, reached flag, block height and spacing floors,
-peer sequence and reached-state checks, active WT head and index, exact current
-SAR duty, sticky duress state, saved per-pong draw and required challenge state.
-Retain the current consent counter, rotation and reset records, exact replies,
-consumed retry and status counts, and pending resumption or final-cleanup gates
-under SPEC Section 16.7. Recovery cannot regress the backup's consent counter.
-The checkpoint also binds the approved transaction and required phase evidence.
-All private fields stay encrypted. A ping sequence is not a counter: valid no-advance pongs
-still generate pings in the base protocol.
+1. Source validates a protocol input against its committed state and reserves
+   storage, write allowance and reply capacity. It durably stages one complete
+   successor with its random draws and exact outgoing bytes. Staged bytes are
+   confined to the encrypted source-to-backup update. Input is not reported as
+   accepted and no dependent action runs yet.
+2. Source sends the saved update. Backup authenticates the exact retained frame
+   before decrypting, validates its canonical shape, pair, setup, sequence,
+   predecessor, source role, monotonic invariants and capacity. It atomically
+   installs the successor image, new tail and exact `BwAck` before output.
+3. Source verifies the acknowledgment's signer, setup, sequence and update digest.
+   It atomically installs the staged state and records the exact acknowledgment
+   before exposing the saved outputs or reporting acceptance.
+4. A retry of the current accepted update returns its saved acknowledgment.
+   Conflicting bytes at the same sequence and gaps fail. Older updates outside
+   the retained duplicate slot fail without modifying state. Timeout preserves
+   the staged update; neither side rolls it back or tries different contents.
 
-Construct the new placeholder and the checkpoint before signing the ping. The
-checkpoint represents the state associated with that output, with explicit next
-sequence and pending acknowledgment. It must not embed the signature, ciphertext
-or digest of the complete packet containing itself. Required header fields and
-placeholder bytes provide the binding without a recursive hash definition.
-For a resumption ping, recover the exact signed output from the enclosing bundle
-rather than embedding that output in its own rotation record.
-Store only bounded state and references to supplied evidence, not nested earlier
-checkpoint packets. Exact field layout and size limits remain conformance work.
+The backup can be ahead of the source by one accepted update when a reply is lost.
+That successor is authoritative. Source retry adopts it. Replacement adopts it
+whether or not any of its output batch reached a recipient. Source reboot recovers
+the staged batch and retries; it cannot regenerate random values or new ciphertext.
+A received acknowledgment cannot authorize a different batch or another sequence.
 
-The ping signature covers the added commitment. Its WT-neutral recovery context
-survives a WT change; current authority still requires the head-bound WT checks.
+The source makes no mutable-state export to Niso, Iso, WT or another backup. Only
+the setup-authorized backup decrypts the private image. Mutable replication copies
+neither identity keys again nor a live MuSig2 secret nonce.
 
-## 2. Including the recipient's own ping in pong
+## Durable inventory
 
-If “self-inclusive” also means returning a peer's own ping to it, the pong can
-contain one ordered collection of all five signed pings. WT can sign that common
-pong content once, while recipient encryption and each recipient's exact SAR
-acknowledgment remain separate. This is a proposed change from the base's five
-recipient-specific four-ping collections.
+Every accepted change to the inventory in the replica contract crosses the barrier.
+This includes local commands whose results change later protocol decisions. Budget
+admission is durably debited before work, including failed cryptographic checks.
+An implementation may reserve a whole bounded allowance in one mirrored write;
+reboot forfeits its unused volatile part. Duplicates return cached bytes without
+new draws, signatures, credits or writes.
 
-Require exactly one ping from each setup peer in canonical peer order, including
-the recipient in its own slot. Missing, repeated or substituted identities fail.
+Source and backup reserve a recovery transaction before admitting each update.
+Ambiguous storage locks the device. A successful acknowledgment implies that
+power-loss recovery retains the image, output bytes and original receipt. A
+source without `PAIRED` evidence cannot fall back to the signed-skip branch.
 
-Boomlet compares its own returned ping with retained bytes. Boomletwo instead
-verifies the source signature and checkpoint binding. SPEC validation applies to
-the other four pings.
+A source emits at most the recorded batch per update. Before releasing a public
+MuSig2 nonce it records the session ID, public nonce, transaction binding and
+`LIVE_NONCE` disposition. Before releasing a partial signature it records exact
+fragment bytes and `FRAGMENT_RETAINED`. BIP327 secret nonces stay on that source.
+An abandoned session is tombstoned before a fresh nonce is exposed. During final
+signing, Iso relays encrypted pair frames while remaining offline. The user can
+attach both devices to Iso or transfer sealed packets across the air gap. Iso
+receives no plaintext replica or secret device nonce. The backup acknowledgment
+barrier remains mandatory for public nonce and signed-fragment release.
 
-Counter advancement still tests only the other four peers. An old self ping and
-historical pong earn no new increment. Exact SAR discharge remains mandatory.
+## Activation and installation
 
-The change saves common WT signing work but adds an own-ping header to each
-recipient's collection. Detached checkpoints avoid multiplying private-state
-payloads across those collections. These are proposed wire changes, requiring
-consistent version-selected handlers; they cannot be mixed with the base shape.
+1. The user connects the designated Boomletwo to Iso and requests activation.
+   Boomletwo prepares the proposal for its current protected tail. It saves
+   `BwActivationQuery`, which includes the imported source key's signature on
+   `BwReplacement`, and returns the authenticated query for Iso to relay to ST.
+2. ST verifies the nested source authorization against the setup and authenticates
+   the target's query. It displays the setup, both key fingerprints, permanent
+   replacement and the effective consent counter, then prompts the user for
+   approval and a fresh duress response. ST saves the exact authenticated
+   `BwActivationAnswer` and returns it through Iso. An exact retry returns the
+   saved answer. A refusal leaves the backup in `STANDBY`. The successor
+   query rules in the replica contract govern a fresh review.
+3. Boomletwo verifies the paired ST signature, exact query digest, approval and
+   indices. It checks that the reviewed sequence and digest still match its
+   protected tail. If the tail changed, it requires fresh ST review. On success,
+   it atomically fences the source, consumes the answer and backup slot, and
+   saves the terminal journal, sticky activation duress from the mismatch,
+   pending ordinary delivery gate and exact `BwInstallBundle`. It signs the
+   complete source-signed replacement with its own key. This commits activation
+   offline.
+4. Iso returns the saved install bundle to ST. ST checks it against the
+   approved query and commits the key and exact `BwInstalled` receipt before
+   prompting the user to move Boomletwo to Niso. The user requests distribution
+   on Niso, which obtains the saved bundle and forwards it to the other peers,
+   the current WT and the fixed SAR. A candidate WT receives it during
+   preparation when it needs the replacement key. Each recipient verifies the
+   normal-key import authorization, matching import receipt and both replacement
+   signatures for the exact pair. It atomically commits the mapping, bundle and
+   `BwInstalled` before accepting new actions under the target key. Iso and
+   Niso relay the exact receipts to Boomletwo, which verifies the recipient's
+   signature, setup, peer position and saved certificate digest. Exact retries
+   return the original receipt without regressing the mapping.
 
-## 3. An independently generated mystery
+## Fencing and currentness
 
-Let `c` be the authenticated saved counter, `M` the original mystery, and `R`
-a new independent draw by Boomletwo. For an unreached checkpoint, `c < M`.
+The backup serializes its activation write against update acceptance. Trusted ST
+approval binds the current sequence and digest. A racing accepted update invalidates
+that review and requires a fresh query. A successful activation write freezes one
+terminal source image and refuses every subsequent new source update permanently.
+An exact retained update can still return its original reply, whose output batch
+is already included in that image.
 
-Installing `R` as the threshold while restoring `c` is unsafe. With a draw from
-1 through 100 and `c = 80`, 80 percent of replacements would immediately become
-reached. Even excluding draws at or below `c` can shorten the actual remaining
-work relative to the authenticated original threshold.
+An unresponsive original is not assumed destroyed. It can release an acknowledged
+terminal batch after fencing, but it cannot create a new authorized transition.
+The replacement starts after that same terminal state and preserves all emitted
+or possibly emitted records. This serialization protects WT voting even if four
+other peers conceal a final certificate. Physical keys never count as additional
+logical peers in a certificate.
 
-There are two useful policies:
+Recipient key installation is independent and idempotent. A new target-key action
+requires the saved replacement certificate. An old-key action can enter only the
+terminal-output evidence handler under successor authorization, except an exact
+cached retry already admitted by that recipient. Ordinary phase and replay rules
+still apply. No receiver accepts an old output merely because its signature is valid.
 
-| Policy | Effective recovery threshold | Consequence |
-| --- | --- | --- |
-| Retain an encrypted original floor | `T = max(M, R)` | The new draw is independent, but recovery never lowers this withdrawal's original threshold |
-| Do not carry the original mystery | `T = U + R`, where `U` is the setup-fixed upper bound on `M` | Recovery has an independent threshold above every possible original draw, at the cost of additional delay |
+## Recovery by phase
 
-Both restore the authenticated `c` and require subsequent valid progress until
-that counter reaches `T`. For the first policy,
-
-```text
-remaining_recovery = max(0, max(M, R) - c)
-remaining_original = max(0, M - c)
-remaining_recovery >= remaining_original
-```
-
-For the second, `U + R >= M`. Checked arithmetic and a setup-selected extended
-counter range are required. The extra delay must fit the fallback planning
-budget; making deterministic fallback more likely would undermine the purpose.
-The first policy is the smaller change. The second meets a strict requirement
-that the effective recovery threshold be independent of the original draw.
-
-Generate `R` once after the exact checkpoint and recovery attempt have been
-irrevocably bound. Persist it before any observable result. Retries, power loss,
-a different peer response or a later snapshot cannot trigger another draw for
-that attempt. No preview, diagnostic or trial-activation interface exposes its
-value or whether a candidate draw would finish early.
-
-An authenticated reached checkpoint proves that the old threshold was met at
-that point. It does not prove that later rescue duties are absent or authorize
-signing by itself. A new delay must not silently regress an already published
-reached flag in the same ping stream; any such policy needs explicit incarnation
-semantics. The formulas above apply to an unreached checkpoint.
-
-Starting a fresh counter at zero neither preserves the realized delay nor solves
-authority or obligation recovery. No threshold policy completes activation.
-
-## 4. What a saved ping proves
-
-| Claim | Supported by a valid packet? |
+| Terminal phase | Required continuation |
 | --- | --- |
-| The designated source authenticated these bytes for this setup and withdrawal | Yes, under its signature and encryption checks |
-| The source had accepted at least the checkpoint's recorded progress | Yes, under the base honest-device assumption |
-| This packet names the WT head at that checkpoint | Yes |
-| This is the last ping or the currently installed WT head | No |
-| No later duress challenge, consent transition, placeholder, vote or signing output exists | No |
+| Incomplete setup | Install the same completed checkpoint chain and exact pending receipts; finish local prerequisites without re-import |
+| IDLE or transaction review | Retain duress, consent, tombstones and budgets; resolve pending ST input; create no mystery |
+| Approved or committed before DIGGING | Deliver the exact outstanding obligation and fresh activation carrier; enter DIGGING once under full ordinary gates, or complete authorized closure |
+| DIGGING or reached | Preserve mystery, counter, reached state, accepted-pong height, inherited floor, next sequence and peer freshness bounds; discharge old duty and fresh activation gate before progress |
+| Live signing session | Retain session tombstone and public transcript; no secret nonce recovery; obtain current reached evidence and restart the unfinished local session with fresh nonces |
+| Fragment retained | Retransmit exactly that fragment after activation gates; never create another signing pass for its completed input |
+| Completed retained | Retain exact fragment and closed IDs; activation duress remains for the next ordinary withdrawal rather than reopening the closed one |
+| Frozen WT decision | Retain exact round, reviewed intent, promise, own votes, highest complete prepared proof, reports and final decision; recover the same instance |
 
-A signed packet authenticates one snapshot. It cannot turn missing duties,
-tombstones or votes into harmless lost progress.
+When public transaction or gate evidence is held externally, verify its bytes
+against retained digests. A missing holder can deny service; it cannot change
+authority or justify resetting the replica. The original WT need not cooperate.
+The active roster WT comes from the retained head and decision evidence, and a
+new service still requires the ordinary five-peer decision.
 
-For example, the host may retain a safe checkpoint, suppress a later ping with
-an undelivered duress placeholder, and present the safe checkpoint at recovery.
-The source could also have emitted a WT COMMIT after its last ping; four peers
-can conceal that vote and its final certificate. Recovering “no pending vote”
-from the old packet could then create a conflicting decision.
+A local signing session ID commits setup, approved ID, transaction and input,
+physical management key, replica sequence or active lifecycle sequence, and a
+fresh 32-byte nonce. Source and target therefore have distinct session namespaces.
+Each completed input keeps its exact partial signature; an unfinished input uses
+a fresh session. Transaction review and local Iso verification remain mandatory.
 
-More checkpoint fields do not cover later events, and an untrusted holder can
-conceal the newest checkpoint. A later consent rotation or reset can also
-leave the saved counter, replies and cleanup gates stale.
+## Rescue and activation gates
 
-## 5. Peer WT discovery
+First process the terminal outstanding duty, if any. Its exact source-key
+placeholder remains encrypted for the original channel. The target sends
+`BwHistoricalDuty` signed with its active key to the fixed SAR, including the
+installed certificate, source-key padded object and original gate evidence.
+SAR verifies the current target, source predecessor, setup, approved ID, original
+padded signature and gates. It decrypts the exact original envelope using retained
+source channel keys and applies ordinary replay and rescue processing. It returns
+the original source-channel receipt as bytes inside the target channel. Target
+uses its imported key solely to decrypt and verify that historical acknowledgment.
+This handler grants no live source-key operation and no progress credit.
 
-Peers may supply the `WtReady` record matching the checkpoint's WT head. Verify
-its canonical setup, scope and roster index, then use the existing commitments:
+A terminal duty accepted by SAR but hidden from source or backup is retried
+identically. SAR returns its original result. An already mirrored receipt needs
+no second delivery. The local one-duty rule prevents a newer safe placeholder
+from replacing an unresolved duress placeholder.
 
-```text
-ready_commitment = H("Boomerang/wt/candidate_ready", ready_record)
-lookup_head = H("Boomerang/wt/activation",
-  ready_record.scope.setup_instance_id,
-  ready_record.scope.previous_head,
-  ready_record.scope.switch_id,
-  ready_commitment)
-require lookup_head == checkpoint.active_wt_head
-```
+Then produce the first fresh ordinary placeholder from sticky duress under the
+target identity. Persist the exact ping or commit and its activation gate before
+output. Require its exact SAR receipt before progress, signing, fragment export
+or cleanup, even if all peers had reached. A previous receipt, an installed
+certificate or a reached collection cannot discharge this gate. Safe and duress
+cases follow the same route, length, work, writes, deadline and retry schedule.
 
-`H` uses the setup's existing WT profile. One matching record suffices without
-fresh peer signatures. It proves the WT identity at that checkpoint. A newer
-head requires the ordinary authenticated decision history and recovery rules;
-choose neither the greatest claimed index nor the majority's assertion.
+Before DIGGING, an already committed withdrawal uses an ordinary receipt-only
+activation ping. Its sequence is zero only if no ping was signed earlier. This
+carrier discharges activation delivery without progress or unilateral closure.
+An approved withdrawal with no local commit uses its first ordinary commitment
+as the carrier. An active DIGGING withdrawal uses its next unused ping sequence.
+Ordinary initialization after the receipt retains that sequence floor and creates
+the first mystery exactly once if none ever existed. It still requires the full
+commit set, exact local SAR receipt and phase gates. If another peer initialized
+DIGGING, continuation follows README 7.4 rather than pre-DIGGING closure. An IDLE or closed
+withdrawal has no usable delivery context; retain the unbound gate and flag until
+a permitted fresh commitment. Its review and approval may run, but no DIGGING
+entry precedes that commitment's exact SAR receipt. Notification therefore waits
+for the first ordinary placeholder when activation occurs in IDLE.
 
-A fresh challenge to all four survivors authenticates their present responses,
-not their completeness or truthfulness. When the lost device belonged to the
-only honest peer, every survivor can lie. Discovery cannot supply the missing
-voting history required for a justified recovery decision.
+WT intent recovery, higher-ballot reports, saved vote dissemination and exact
+frozen-duty routing are allowed while this activation gate is pending. They can
+establish a service route or resolve the retained head without discarding duties.
+They cannot bypass their own frozen-duty prerequisites or release signing output.
+This exception avoids making notification depend on an unreachable old WT.
 
-## 6. Activation and withdrawal recovery
+## Consent and pending ST input
 
-The lifecycle procedure defines `BoomletIdentityReplacement` with the original
-Boomlet identity public key and Boomletwo identity public key. Boomletwo signs
-the setup-bound message using the imported Boomlet key, then signs that complete
-signed message using its own key. It takes both keys from protected state.
+ST retains one exact query, display maps and frozen answer until authenticated
+completion, cancellation under the relevant operation, or acknowledged handoff.
+An ordinary duress query gains this same durable retry behavior in this profile.
+The target recovers source queries using imported channel keys as historical
+input only. If ST lost an emitted frozen answer, the dependent operation stalls;
+a fresh answer cannot prove the older one absent. An activation query uses its
+own slot so it cannot evict an ordinary pending response. An authenticated
+successor activation query names the exact superseded activation query and
+irrevocably invalidates it before output. ST may then retire that old activation
+answer; the exception does not apply to ordinary duress or rotation input.
 
-Boomletwo independently performs the activation duress check through ST against
-its stored consent set. Preserve the stored consent counter and show it on the
-first activation query under ADR 0010. Combine saved duress and a mismatched
-answer using OR. Send an activation-bound SAR placeholder with identical safe
-and duress handling and verify its exact acknowledgment before committing
-activation and releasing the complete replacement certificate.
+Consent-set and reset changes retain SPEC Section 16.7 authorization and semantics.
+The exact saved paired request travels inside `BwUpdate.maintenance_request`.
+Backup verifies that request and applies its paired effect atomically with the
+source successor, producing the ordinary exact paired receipt inside `BwAck`.
+Source records that reply and its next stage through another barrier before
+reporting completion to ST. No second transport round applies the same set or
+increments the backup counter again. Snapshot, maintenance state and receipt
+are one recoverable backup transaction.
 
-Each recipient verifies the setup, domains, both signatures and key fields,
-then durably records Boomletwo's key as that peer's accepted identity for future
-actions. The inner signer must match the currently accepted peer key and the
-outer signer must match the new key. Exact retained certificates return the
-saved result before the new-certificate predecessor check. Historical signatures
-retain their evidence role under their recorded keys; the setup ID, descriptor
-and peer ordering stay fixed.
+The source snapshot may be at `waiting_receipt` while the backup has already
+saved the matching receipt. Activation recovers that receipt locally and finishes the recorded outcome once.
+Before its activation query, the backup derives the effective consent counter
+and source duress state from this paired outcome. An already saved reset receipt
+advances the source component once even if source never received it. This derived
+view is bound to the terminal image and receipt, without changing its source tail.
+The new activation mismatch is a separate sticky flag. Applying inherited reset
+or cleanup can clear the earlier source flag only. The effective active flag
+is their OR, and the activation flag can clear only through ordinary cleanup
+after its own fresh ordinary SAR receipt. Cleanup may clear sticky duress only after exact final
+SAR delivery and any inherited paired reset. After activation the backup slot is
+consumed; future rotations and cleanup follow the unpaired SPEC branch.
 
-Installing a checkpoint preserves the committed replacement identity and
-activation records. Combine recovered and activation duress flags using OR and
-retain the greatest validated local consent counter. An older checkpoint cannot
-overwrite accepted rotation, reset or replay state.
+## Availability and retirement
 
-Withdrawal recovery additionally requires:
+Primary-path completion requires protected journal storage, the source and backup
+during source work, and ST for activation. Continued withdrawal additionally needs
+all five peers, a usable roster WT, fixed SARs, valid signing evidence and safe
+chain observations. Lost acknowledgments and candidate loss are recoverable under
+fair delivery and the reserved budgets. Exhausted finite resources and withheld signatures can still stall. No timeout discards those locks.
 
-- a rule for earlier or concealed rescue duties, decisions and replay state;
-- authenticated reconstruction of the selected transaction and required evidence;
-- one-time checkpoint installation, replay protection and fresh local signing nonces;
-- all inherited protocol gates, chain assumptions and a conservative progress floor.
-
-Historical pongs cannot be replayed to earn fresh progress. Recovery must not
-convert offline elapsed time, ping count, checkpoint selection or speculative
-block-height catch-up into extra counter increments. The exact fresh-progress and
-incarnation rules require specification before using the numerical delay bound
-as a claim about elapsed time. The base authenticated-chain issue remains open.
-
-Recovery of state later than the available checkpoint remains unresolved under
-the one-honest-peer model. The activation duress check records a fresh signal;
-an earlier undelivered rescue duty still requires recovery or an explicit
-limitation. An installed identity certificate alone supplies no evidence that
-an interrupted withdrawal is ready for progress, WT voting or signing.
-
-## 7. Cost and verification
-
-The candidate adds one bounded private-state encryption and signed commitment
-to a ping, with no extra source signature. A full five-ping pong can share its
-WT signature across recipients. Normal Boomlet self-ping validation can use
-exact retained-byte comparison; recovery performs source verification and one
-checkpoint decryption. ST has no recurring recording role, and Boomletwo has no
-per-pong recording requirement. Configured Boomletwos still participate in
-consent rotation and reset under SPEC Section 16.7.
-
-The snapshot format, limits, retention, incarnation rules, certificate encoding
-and activation SAR dispatch need conformance definitions. Checkpoints cannot
-alter immutable setup policy or restore secret signing nonces; SPEC
-confidentiality and duress-shape rules apply.
-
-The [bounded checks](boomlet_rollover_model.md) demonstrate threshold bounds,
-redraw counterexamples and stale-checkpoint indistinguishability. They do not
-prove the activation implementation. The [sequence](09_boomlet_rollover.puml)
-shows packet preparation, independent activation, recipient key installation
-and guarded withdrawal recovery.
+The profile allows one backup activation per setup. A later backup or altered
+roster needs a fresh setup and authorized rollover. Every retained fragment stays
+available until trusted permanent retirement. Retirement does not revoke Bitcoin
+signatures or make the old descriptor safe for later deposits. Reorganization,
+confirmation uncertainty and the base observation gap retain their ordinary
+failure behavior and must not be described as solved by replication.

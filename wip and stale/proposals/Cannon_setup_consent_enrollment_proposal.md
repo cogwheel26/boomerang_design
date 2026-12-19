@@ -1,6 +1,6 @@
 # Setup consent enrollment on ST
 
-[Enrollment sequence](Cannon_setup_consent_enrollment_sequence.puml).
+[Enrollment sequence](setup_consent_enrollment_diagram.puml).
 Proposed and unadopted. Applies to initial consent enrollment in SPEC Sections
 12, 13.3, and 16.1.
 

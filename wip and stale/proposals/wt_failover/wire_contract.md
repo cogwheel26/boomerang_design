@@ -1,7 +1,7 @@
 # WT failover wire contract
 
-`WT_FAILOVER_V1` is a proposed complete profile with `PROTOCOL_VERSION` encoded
-as the ASCII text `boomerang-wt-1`. The [base catalog](../../wire_catalog.json)
+`WT_FAILOVER_V2` is a proposed complete profile with `PROTOCOL_VERSION` encoded
+as the ASCII text `boomerang-wt-2`. The [base catalog](../../wire_catalog.json)
 describes the single-WT profile. Its generic signature and envelope wrappers alone are
 insufficient to enable this profile. Version selection precedes key derivation
 and setup hashing and persists in the protected setup state. There is no
@@ -28,17 +28,18 @@ encodings and signature preimages.
 | 31 | `WtScope` | `setup_instance_id: bytes32`, `previous_head: bytes32`, `switch_id: bytes32` |
 | 32 | `WtOptionalId` | `present: bool`, `id: bytes32` |
 | 33 | `WtObligation` | `present: bool`, `approved_id: bytes32`, `iv: bytes16`, `envelope_digest: bytes32`, `padded_digest: bytes32`, `gate_digest: bytes32` |
-| 34 | `WtManifest` | `setup_id: bytes32`, `previous_head: bytes32`, `previous_index: u8`, `candidate_index: u8`, `phase: u8`, `scope_kind: u8`, `scope_id: bytes32`, `withdrawal_id: WtOptionalId`, `approved_id: WtOptionalId`, `initialized: bool`, `accepted_pong: bool`, `pong_height: u32`, `inherited_floor: WtOptionalHeight`, `ping_digest: WtOptionalId`, `ping_sequence: u64`, `reached: bool`, `resume_digest: bytes32`, `obligation: WtObligation`, `closed_ids: list<bytes32>` |
+| 34 | `WtManifest` | `setup_id: bytes32`, `previous_head: bytes32`, `previous_index: u8`, `candidate_index: u8`, `phase: u8`, `scope_kind: u8`, `scope_id: bytes32`, `withdrawal_id: WtOptionalId`, `approved_id: WtOptionalId`, `initialized: bool`, `accepted_pong: bool`, `pong_height: u32`, `inherited_floor: WtOptionalHeight`, `ping_digest: WtOptionalId`, `ping_sequence: u64`, `reached: bool`, `resume_digest: bytes32`, `obligation: WtObligation`, `closed_ids: list<bytes32>`, `switch_round: u64` |
 | 35 | `WtOptionalHeight` | `present: bool`, `height: u32` |
-| 36 | `WtReady` | `scope: WtScope`, `candidate_index: u8`, `mode: u8`, `closed_withdrawal: WtOptionalId`, `closed_approved: WtOptionalId`, `obligation_digest: bytes32` |
+| 36 | `WtReady` | `scope: WtScope`, `candidate_index: u8`, `mode: u8`, `closed_withdrawal: WtOptionalId`, `closed_approved: WtOptionalId`, `obligation_digest: bytes32`, `intent_digest: bytes32` |
 | 37 | `WtVote` | `scope: WtScope`, `ballot: u64`, `value_kind: u8`, `value_digest: bytes32` |
-| 38 | `WtPrepared` | `vote: WtVote`, `signatures: list<bytes64>` |
+| 38 | `WtPrepared` | `vote: WtVote`, `signatures: list<WtPeerSignature>` |
 | 39 | `WtRecover` | `scope: WtScope`, `target_ballot: u64`, `has_prepared: bool`, `prepared_ballot: u64`, `prepared_kind: u8`, `prepared_digest: bytes32` |
 | 40 | `WtFragmentReceipt` | `setup_id: bytes32`, `approved_id: bytes32`, `origin_peer: u8`, `fragment_digest: bytes32` |
 | 41 | `WtCompletionReceipt` | `setup_id: bytes32`, `approved_id: bytes32`, `tx_id: bytes32`, `transaction_digest: bytes32`, `fragment_digests: list<bytes32>` |
 | 42 | `WtPublicArchive` | `setup_id: bytes32`, `params: BoomerangParams`, `checkpoint: bytes32`, `public_evidence: bytes` |
 | 43 | `WtResumeEntry` | `artifact_kind: u8`, `payload: bytes` |
 | 44 | `WtHeadContent` | `active_wt_head: bytes32`, `content: value` |
+| 58 | `WtPeerSignature` | `signer_key: bytes33`, `signature: bytes64` |
 
 All absent variants have `present=false` and every remaining byte or scalar
 zero. A present ID must be nonzero. `WtObligation.present=false` means the
@@ -46,16 +47,16 @@ signer's frozen journal establishes `NO_PLACEHOLDER`; unknown state is rejected
 before encoding. An acknowledged prior envelope is included as evidence in the
 resume package where its phase needs it. `closed_ids` has at most four distinct
 withdrawal IDs, ordered by bytes. `fragment_digests` has exactly five entries in
-setup peer order. `WtPrepared.signatures` has exactly five BIP340 signatures in
-setup peer order. All identity indices are zero-based and checked against the
+setup peer order. `WtPrepared.signatures` has exactly five WtPeerSignature records in setup peer order. All identity indices are zero-based and checked against the
 stored setup. A present `ping_digest` and `ping_sequence` identify the last
 ping that Boomlet signed for the manifest's approved withdrawal before freezing.
 If no such ping was signed, the digest is absent and sequence zero. Before
 DIGGING, accepted-pong and reached flags are false, pong height is zero and
-the inherited floor is absent. A pre-DIGGING
-final-cleanup ping has a present ping digest and sequence zero. Other
-pre-DIGGING phases have an absent ping digest and sequence zero. The phase
-determines whether initialized, identifiers, and retained evidence are mandatory.
+the inherited floor is absent. A pre-DIGGING activation or final-cleanup ping
+has a present ping digest and its actual sequence. The first such ping uses
+sequence zero. A later ping for the same approved withdrawal uses the next
+unused sequence. The phase determines whether initialized, identifiers, and
+retained evidence are mandatory.
 
 | Enum | Values |
 | --- | --- |
@@ -69,18 +70,27 @@ receives the roster and reconstructs both identities before display. Its review
 signs `MessageWithNonce<bytes32>` containing the hash of the canonical manifest.
 The Boomlet intent signs the identical nonce-bound content under its own domain.
 A five-intent collection consists of exactly five such signed messages and five
-manifests in peer order. `wt_switch_id` hashes the five signed intents. Each
+manifests in peer order. `wt_switch_id` hashes setup, predecessor head and the protected switch round as
+defined in README Section 4.3. The candidate readiness hashes the exact signed
+intent collection and manifests through `intent_digest`. Each
 manifest's public package must match its resume commitment.
 
 `WtReady` is the canonical readiness content in README Section 5.3: candidate
 identity is obtained from its index and `closure_scope` is the pair of optional
 closed IDs. The ready commitment hashes this record. Activation hashes the
-scope and ready commitment. Cancellation hashes the scope. Every Boomlet derives
-the single permitted activation and cancellation values locally. A candidate
+scope and ready commitment. Cancellation hashes the scope. Every Boomlet derives its initially reviewed activation value and the common
+cancellation value locally. Recovery carries the exact highest prepared value.
+Different intent content shares one round scope and may propose a different
+activation digest, subject to one vote per ballot. A candidate
 signature is mandatory evidence but its signature bytes cannot vary these values.
 
-`WtPrepared` stores one common vote and five raw signatures, each verified over
-that same canonical `WtVote` under the PREPARE domain with the indexed identity.
+`WtPrepared` stores one common vote and five WtPeerSignature records, each verified over that same canonical WtVote under
+the PREPARE domain. Each record explicitly identifies the signing key for its
+immutable peer slot. A live individual vote requires the accepted current key;
+a certificate or retained historical proof may use the original source or its
+installed successor. Verify that key relation and the replacement evidence before
+checking the signature. A slot appears once even when both keys have signed the
+same value. The honest peer checks its own stored vote and retained prerequisites.
 This avoids five repetitions of identical signed content. Its commitment hashes
 the common vote; it never hashes signature encodings. A final certificate uses
 the same common vote and exactly five signatures under COMMIT, with five intents,
@@ -98,7 +108,7 @@ The exact collection types are:
 
 - intent collection: `tuple<list<SignedMessage<MessageWithNonce<bytes32>>>, list<WtManifest>>`, both lists exactly five in peer order;
 - recovery collection: `tuple<list<SignedMessage<WtRecover>>, list<WtPrepared>>`, five reports and at most five distinct matched sidecars;
-- final ABORT: `WtPrepared` verified under the COMMIT domain, with its locally locked intent collection;
+- final ABORT: `WtPrepared` verified under the COMMIT domain, without an intent collection;
 - final ACTIVATE: `tuple<WtPrepared, list<SignedMessage<MessageWithNonce<bytes32>>>, list<WtManifest>, WtReady, SignedMessage<bytes32>>`, with exactly five intents and manifests, COMMIT signatures, and the candidate's signed ready commitment.
 
 Cached local evidence can avoid repeat validation; transmitted objects still
@@ -195,11 +205,17 @@ dispatches the embedded object to an ordinary live-message handler. Setup facts
 and complete signed Bitcoin transactions are also evidence, with their own
 validation paths, never sources of WT authority.
 
-Base schemas 21, 22 and 23 retain their setup backup meanings.
+Base schemas 22 and 23 retain their setup backup payloads. In this version,
+BwImportAuthorization replaces schema 21 as the accepted normal-key request.
+The legacy request is never admitted to a V2 import handler.
 `BoomletBackupState` is admitted only by the authorized one-time setup import
-into the designated inactive Boomletwo. `BackupDone` retains its base payload
-and signature context. The setup ID and authenticated parameters bind the WT
-roster; exact encoding of this parameter extension requires conformance vectors.
+into the designated inactive Boomletwo. `BackupDone` retains its base payload and signature context. The version-selected
+`BoomerangParamsSeed` schema 16 field 2 and `BoomerangParams` schema 17 field 3
+contain the reviewed ordered list of one to five WtId records, without another
+wrapper or change to field IDs. The setup hash includes the seed and selected
+profile through SPEC Section 13.5. Empty, reordered and duplicate-key rosters fail.
+BwImportAuthorization and BwImportReceipt additionally bind the designated pair
+and exact encrypted import as defined in the replica contract.
 WT service changes never invoke a backup import or reactivate that handler.
 
 `WtPublicArchive` is optional public evidence storage. It is not a private
@@ -213,7 +229,9 @@ Each package is a canonical `list<WtResumeEntry>` with at most 32 entries. Kinds
 approval, 6 approval-set attestations, 7 padded commit, 8 initiator acknowledgment,
 9 padded ping, 10 SAR acknowledgment, 11 reached collection, 12 signed fragment,
 13 complete transaction, 14 completion receipt, 15 signing disposition, and
-16 pre-DIGGING closure certificate. Kind 16 uses the exact final ACTIVATE type
+16 pre-DIGGING closure certificate, and 17 BwInstallBundle for a replaced peer.
+Kind 17 occurs at most once per setup peer and is verified before new-key evidence
+that depends on it; it never contains a resume package. Kind 16 uses the exact final ACTIVATE type
 above, occurs at most once, and requires the matching closure scope and five
 uninitialized snapshots. Sort by kind and then origin peer; reject duplicates
 for the same kind and origin. Origin is derived from the validated artifact,
@@ -231,33 +249,42 @@ vectors, malformed-field rejection, every setup and withdrawal phase, exact
 receipt replay, and power-loss boundaries. The proposed profile is unavailable
 for deployment until those conformance and device requirements are satisfied.
 
-## Boomletwo activation and self-contained ping candidate
+## Private replication and activation
 
-The [lifecycle proposal](../Cannon_boomletwo_lifecycle_proposal.md) defines the
-activation content and recipient rules. `BoomletIdentityReplacement` contains
-exactly two `bytes33` public keys in order, `boomlet_identity_pubkey` and
-`boomletwo_identity_pubkey`. The inner signed content is the canonical tuple
-`(setup_instance_id, replacement)` under
-`Boomerang/boomletwo/key_replacement`. The outer signed content is that complete
-inner `SignedMessage` under `Boomerang/boomletwo/key_acceptance`. Both use the
-selected profile version. Boomletwo produces both signatures using its imported
-key and its own key. The domains distinguish activation queries from the final
-replacement certificate.
+The [replica contract](replica_contract.md) defines schemas 45 through 57, exact
+signature contents, private frame padding, contexts, image cells, output kinds,
+maintenance integration and byte ceilings. They are part of this same selected
+profile. A private frame cannot enter an ordinary WT, SAR or setup handler.
+A pre-DIGGING activation ping is receipt-only. It binds the approved ID and uses
+the next unused sequence, with zero only when no earlier ping exists. It cannot
+advance a pong, close a withdrawal or initialize a mystery. The first permitted
+ordinary commitment can instead carry the gate when no local commit exists.
+Subsequent initialization retains the sequence floor and all ordinary gates.
 
-The activation SAR exchange uses the imported identity's channel with the
-setup-bound SAR. Its context binds the activation operation, setup, both keys
-and saved query nonce. It follows the base safe and duress processing contract
-and exact-placeholder acknowledgment rule. The full certificate is released
-only after that receipt and durable target activation. Each recipient recognizes
-an exact retained certificate before checking a new predecessor, and commits
-the accepted peer key and exact certificate before acknowledgment. Historical
-evidence retains its recorded key and scope; the original setup and descriptor
-stay fixed. Certificate schema allocation, activation query and SAR message
-types, exact contexts, limits and independent vectors remain conformance work.
+An imported source key is confined to the prescribed replacement signature and
+historical decryption and verification. It grants no arbitrary signing endpoint.
 
-The [Boomletwo candidate](boomlet_rollover.md) requires target-encrypted checkpoint
-fields, a detached ciphertext, a five-ping pong schema and an activation handler.
-The current catalog does not allocate these extensions. Adoption requires fixed
-fields, padding, bounds, incarnation rules and version-selected dispatch; one profile cannot
-accept both four-ping and five-ping shapes. Counter freshness still uses the
-other four peers. Checkpoint evidence alone grants no progress or authority.
+Activation binds the protected terminal replica tail. Its install bundle carries
+the nested source and target signatures, original normal-key authorization and
+import receipt. Recipients commit the mapping and exact result before response.
+Certificate collections count logical setup positions, never both physical keys.
+Old votes and placeholders use the recorded key and exact historical handler.
+A full replacement certificate is at most 1,024 bytes; the install bundle at most
+2,048 bytes. No certificate chain or second replacement is admitted for one peer in a setup.
+Reject source and target keys with the same BIP340 x-coordinate, duplicate
+x-coordinates within the peer or WT roster, and a target matching another accepted
+peer key. Compressed-point parity cannot create another signing identity.
+
+Ordinary Ping and Pong schemas are unchanged, with exactly four other pings in a
+recipient's pong. Private replication adds no public ping checkpoint. The target
+retains original mystery and progress. Its fresh ordinary placeholder and exact
+SAR acknowledgment gate further withdrawal progress after activation, including
+a reached state. The source-key terminal duty is discharged separately through
+BwHistoricalDuty under successor authorization. Without a usable approved context,
+the target retains the activation gate until a permitted new commitment.
+
+Strict schema parsing, version and domain separation, authenticated same-buffer
+decryption, trusted admission, bounded streaming and exact duplicate responses
+apply to every private operation. Independent firmware and interoperable signed
+and encrypted vectors remain deployment evidence, rather than an alternative
+profile or permission to omit a required field.

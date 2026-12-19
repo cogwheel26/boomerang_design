@@ -1,140 +1,132 @@
 # Security verification
 
-The [Boomletwo candidate](boomlet_rollover.md) and WT decision profile are checked
-against the findings below. The models do not establish implementation safety,
-latest-state recovery, complete wire conformance or real chain progress.
+`WT_FAILOVER_V2` has a selected protocol, exact extension registry, private replica
+contract and bounded executable checks. It is a complete proposal, with deployment
+assurance still required. The accepted SPEC and its threat model receive no security
+credit from these proposal controls before adoption.
 
-## Findings
+## Findings and disposition
+
+IDs and original finding scopes are retained. Specified controls below refer to
+this uncommitted proposal; they are not claims of a verified fixing commit in SPEC.
 
 | ID | Severity | Finding | Disposition |
 | --- | --- | --- | --- |
-| SV-01 | High | Authenticating one host ciphertext stream and decrypting a later stream admits unauthenticated bytes to CBC and parsing | Authenticate the exact checkpoint bytes before decryption; the retained capsule experiment checks that general ordering hazard |
-| SV-02 | Medium | Cached signature validation does not bound repeated copying and decoding | Checkpoint schema, padding, retained-byte limits and recovery admission remain conformance work; experimental capsule budgets are not current limits |
-| SV-03 | High | Colluding Niso, WT and four peers can report increasing fictitious block heights | Open blocker for the real-chain delay guarantee; authenticated chain observation is required |
-| SV-04 | Medium | Honest peers can lock different five-intent combinations and prevent completion | Explicit availability and forced-fallback risk; discarding locks would weaken decision safety |
-| SV-05 | Medium | Checkpoint format, self-inclusive pong dispatch and activation safeguards are not implementation-ready | Open conformance blocker; exact schemas, rejection rules, resource costs and independent vectors are required |
-| SV-06 | Critical | A replacement path can preserve key exclusivity while weakening backup availability, private policy or coercion resistance | Preserve the designated backup and ordinary gates; independently check activation duress, obtain its exact SAR receipt and durably install the replacement identity; later-state recovery remains unresolved |
-| SV-07 | Medium | A replacement WT presents an unseen pre-freeze peer ping as fresh post-activation evidence | Fixed by receiver sequence bounds in README Section 8.2; ten regression cases |
+| SV-01 | High | Authenticating one host ciphertext stream and decrypting a later stream admits unauthenticated bytes to CBC and parsing | Specified by retained-ciphertext authentication and same-buffer decryption in the replica contract; firmware fault injection remains deployment evidence |
+| SV-02 | Medium | Cached signature validation does not bound repeated copying and decoding | Specified image, payload, frame, retry, storage and update limits; exact duplicate receipts; full byte arithmetic checked; hardware cost evidence required |
+| SV-03 | High | Colluding Niso, WT and four peers can report increasing fictitious block heights | Inherited open protocol gap for a real-chain delay claim; this profile preserves valid progress units and makes no stronger observer assumption |
+| SV-04 | Medium | Honest peers can lock different five-intent combinations and prevent completion | Specified common round scope independent of intent content; five NONE reports can cancel split initial proposals; 180 split-proposal matrix cases checked |
+| SV-05 | Medium | Checkpoint format, self-inclusive pong dispatch and activation safeguards are not implementation-ready | Selected synchronous replica replaces checkpoint recovery; ordinary four-other-peer pongs retained; schemas 45–58, contexts, padding, rejection rules and activation guards specified |
+| SV-06 | Critical | A replacement path can preserve key exclusivity while weakening backup availability, private policy or coercion resistance | Exact protected history, permanent source fencing, unchanged mystery, independent ST duress check and ordinary receipt gates specified; synchronous backup availability and larger storage are explicit costs |
+| SV-07 | Medium | A replacement WT presents an unseen pre-freeze peer ping as fresh post-activation evidence | Receiver sequence floors and current-head checks in README 8.2; 48 finite freshness cases checked |
 
-## Checkpoint security review
+## Safety argument
 
-The candidate uses the designated setup backup from SPEC Section 13.10. The
-[finite checks](boomlet_rollover_model.md) verify both conservative threshold
-policies and reproduce the unsafe raw redraw. They also show that one authentic
-checkpoint fits histories with a later duty, consent transition or hidden COMMIT.
-Peers without backup use WT failover without these checkpoints. Historical
-pongs, ping counts and offline time earn no progress. Complete-state recovery
-remains a prerequisite for resuming signing or WT voting.
+One fixed logical peer remains honest throughout setup, withdrawal and replacement.
+Four other peers, Niso and WT may collude and conceal signatures or receipts.
+Protected firmware, atomic non-rollbackable storage, authentic ST and Iso, the
+fixed SAR's processing rules, and cryptographic unforgeability retain their base
+roles. Availability is stated separately below.
 
-The activation model starts from Boomletwo's stored backup and checks both
-initial duress flags and both answer results. It requires the exact activation
-SAR receipt before certificate commitment, and durable key installation before
-each of seven recipients acknowledges. Certificate replay preserves subsequent
-private state. Signatures, authenticated ST interaction and complete recovered
-withdrawal evidence are abstractions; cryptographic and device conformance need
-separate evidence.
+### One decision and one accepted source history
 
-## WT security argument
+Every final WT certificate needs the honest peer's COMMIT, even when concealed.
+Before that COMMIT escapes, the honest device retains the complete five-PREPARE
+proof and, when backed, records it in Boomletwo. Every later recovery collection
+contains that logical peer's immutable report with its highest complete proof.
+Selecting the highest justified value preserves any possibly final value. A
+first conflicting prepared certificate would require the honest peer's justified
+PREPARE for that conflict. Promises and one vote per ballot prohibit it.
 
-One fixed logical peer remains honest throughout the relevant history. Its
-active device enforces a durable journal and any activated backup must preserve
-that same history. Four other peers may collude with Niso and WT and conceal
-certificates for which the honest peer supplied a signature. Cryptographic
-forgery and hash collisions are excluded. The enrolled ST, Iso and the honest
-peer's fixed SAR have their base trusted roles.
+The scope is fixed by setup, predecessor head and protected round, independent of
+candidate or intent content. Split initial proposals can therefore recover in
+the same instance. When no full proof was retained, NONE reports allow ABORT;
+a hidden prepared proof cannot obtain a new lower-ballot COMMIT after a promise.
+When a proof was retained, recovery carries its exact value. ABORT advances the
+round once; ACTIVATE installs a new head and round zero. Replays cannot undo either.
 
-### One decision per instance
+The backup commits a complete successor and receipt before the source can accept
+its input or release its output. The activation fence is serialized at that same
+backup. Every possibly emitted source effect is therefore in the terminal image,
+including a hidden vote, partial signature, consent change or rescue duty. The
+source can later release its acknowledged batch, but cannot receive another
+update acknowledgment. The target continues from the same terminal history.
+Collections count immutable peer positions rather than the number of keys.
 
-Every valid final certificate includes the honest peer's COMMIT. That peer
-retains the matching five-PREPARE certificate before exporting COMMIT. Every
-recovery collection includes its immutable report and retained evidence.
-Selecting the highest justified prepared value preserves any hidden final
-decision. A first conflicting prepared certificate would also need that honest
-peer's justified PREPARE. Promises block lower-ballot voting, and same-ballot
-double voting is durably forbidden. Completed final decisions remain learnable.
+### Rescue, consent and signing
 
-The honest peer locks one five-intent combination before reporting or voting.
-A new intent at the same predecessor requires final ABORT or withdrawal before
-any PREPARE or RECOVER. A withheld activation COMMIT cannot coexist with an
-unlocked replacement attempt. Tombstones survive cancellation and activation.
+An exact earlier source-key duty survives replacement. Successor-authorized
+historical delivery processes that exact envelope under the recorded source
+channel and fixed SAR without granting live predecessor authority. It precedes
+the target's fresh ordinary placeholder. The exact new SAR receipt gates further
+withdrawal progress, signing, fragment export and cleanup even after reached.
+A safe later answer cannot cancel committed rescue. Pending ST answers and
+paired maintenance receipts are preserved; a missing answer blocks its dependent
+operation. In IDLE, duress and an unbound gate wait for a permitted commitment.
 
-This protects decisions but cannot reconcile different first locks at two
-honest peers. SV-04 remains an availability and coercion concern.
+Initialized mystery, counter, reached state, spacing floors and replay bounds
+remain unchanged. Before first DIGGING entry, the fresh activation carrier earns
+no progress; ordinary initialization later retains its emitted sequence floor. A ping count is not counter progress. Secret MuSig2 nonces are never
+replicated; unfinished signing uses fresh nonces and session IDs in the target's
+namespace. Completed fragments stay immutable in a reserved archive slot until
+permanent setup retirement. No WT storage receipt permits fragment erasure.
 
-### Rescue and delay preservation
+Fixed-size encrypted private frames, equal work and write schedules, ordinary SAR
+deadlines and exact retry responses specify the duress observability contract.
+They do not establish physical side-channel equality without device evidence.
 
-An initial activation PREPARE requires the honest signer's exact outstanding SAR
-acknowledgment. Recovery retains that established witness. ABORT preserves
-completed discharge. Pre-DIGGING closure cannot erase an initialized withdrawal;
-initialized switches preserve mystery, counter and spacing state. Local fragments
-remain retained. Approved withdrawals require their exact final SAR receipt and
-any paired reset before private cleanup; initialized withdrawals also require
-the complete transaction. Pre-approval closure preserves `under_duress`. These
-are state-preservation claims. They do not prove real elapsed block progress
-when all observations available to the honest device are fabricated.
+## Executed evidence
 
-### WT lookup from a checkpoint
+The complete source is in [security_model.md](security_model.md). It depends on
+the local JSON catalog and fixtures, rather than another experimental checker.
+Run its fenced Python block from the repository root. Results below were obtained
+from the source and artifact digests recorded in [progress](progress.md).
 
-Collision resistance binds existing `WtReady` content to the checkpoint's WT
-head, setup, predecessor, switch and roster index. Any holder can supply those
-bytes. This authenticates the WT at that checkpoint; it does not establish the
-head's currentness. Later decisions need their ordinary proofs and safe recovery
-of the source's voting history, including any vote emitted after its last ping.
-
-## Reproducible evidence and limits
-
-[security_model.md](security_model.md) retains the executable source and command.
-The decision-checker dependency has SHA-256
-`358e4beb4283dfbde12d18b1e6a18db96d9467747df226d185614da7aaaabfb7`.
-The model prints its digest. Re-running the experiments checks their explicit
-abstractions, not conformance of an activation implementation.
-
-| Search or check | Recorded result | Scope |
+| Check | Result | Bounds and meaning |
 | --- | --- | --- |
-| Decision core with three ballots | 127 states and 126 transitions | Authenticated voting abstraction |
-| Candidate-loss recovery | 305 delivery cases | Retained prepared evidence and malformed-proof guards |
-| Two competing intent combinations | 302 states and 603 transitions | No conflicting activation children; split locks can stall |
-| Certificate activation and recipient installation | 1,564 states and 8,002 transitions | Independent activation duress, exact SAR gate, certificate commitment, seven durable recipient identities and replay preservation |
-| Experimental capsule processing | 22 states and 72 transitions | Same-byte authentication and bounded copying; not a proposed post-setup export path |
-| Local withdrawal lifecycle | 278 states and 750 transitions | Discharge, delay, final SAR receipt, optional paired reset, pre-approval duress retention and fragment retention |
-| Five-peer snapshot matrix | 7,776 snapshots and 241,056 honesty assignments | Finite abstract preparation guards |
-| Quiescence and acknowledgment bindings | 64 combinations and seven changed fields | Guard checks, not private-state decoding |
-| Peer ping freshness | Ten sequence and scope cases | Pre-freeze replay, initial zero, another activation and a new withdrawal |
-| Canonical WT lookup | 128 field and version variants | Matching a trusted pin, not establishing its freshness |
-| Saved encoding fixtures | Two preimage hashes and schema checks | Distinct base and extension IDs; no production signatures or encryption |
+| WT decision safety | 195 states, 389 transitions | Three ballots, two ACTIVATE digests and ABORT, one honest logical peer and four adversarial cosigners; hidden certificates allowed |
+| Common-round recovery | 305 cases, including 180 split-proposal cases | Five initial proposal choices and retained-proof delivery subsets; split first proposals can ABORT |
+| Import reservation | 9 states, 17 transitions | Two separately authorized targets, one reservation, export, import and lost reply recovery |
+| Replica and source fencing | 72 states, 235 transitions | Three updates, one staged successor, lost replies, source commit, delayed output, fence and restart |
+| Activation receipt and identity ordering | 240 states, 640 transitions | Stored and fresh duress, reached state, context availability, terminal duty and independent WT and SAR installation |
+| Canonical records and preimages | 9 fixtures, 2,440 malformed cases | Record IDs, field order, complete truncation sweep, suffixes, version and domain separation; nested signature bytes are encoding fixtures |
+| Frame and storage ceilings | Exact size arithmetic passes | Cell payload ceilings, canonical overhead, fixed frames, CBC envelope lengths and 573,584-byte pair-device reservation |
+| Peer freshness | 48 cases | Head mismatch and pre-freeze sequence rejection |
+| Counterexamples for rejected policies | Reproduced | Raw redraw finishes immediately in 80 of 100 draws at counter 80; one stale observation fits four different later histories |
 
-Twenty negative controls expose missing prepared evidence, late COMMIT, intent
-rebinding, cleared activation duress, premature certificate commitment,
-acknowledgment before recipient key storage, predecessor-key acceptance,
-recipient rollback, certificate-driven state regression, ciphertext substitution,
-unbounded copying, skipped discharge, reset delay, acknowledgment rollback,
-receipt-only cleanup, fragment erasure, skipped final receipt, skipped paired
-reset, cleared pre-approval duress and peer-only cold recovery. These checks
-remain useful necessary conditions.
-Their success cannot establish that a recovery design is no easier to attack
-than the ordinary withdrawal path.
+Fourteen negative controls produce traces for omitted prepared evidence, late old
+COMMIT, freed ambiguous import, early source output, post-fence update, replica
+rollback, cleared duress, acknowledgment before mapping storage, overwritten old
+duty, historical receipt substitution, skipped receipt, reached-state bypass and
+certificate-driven regression and inherited reset clearing fresh activation duress. Passing means each defect was detected.
 
-## Remaining attack boundaries
+These are finite authenticated state-machine checks and schema examples. They do
+not execute a firmware implementation, prove the complete image serializer,
+verify cryptographic signatures or CBC-CMAC interoperability, exhaust unbounded
+histories, measure write endurance or establish real-chain progress. The safety
+argument composes replica-history preservation with the decision model; there is
+no claim of exhaustive exploration of the complete Bitcoin and device product.
 
-For SV-03, hold real block height at 100 while compromised observers claim 101, 102
-and 103 in otherwise valid pings and current-head pongs. With one-block spacing
-and catch-up, local comparisons permit three counter increments. Genuine SAR
-acknowledgments may arrive without another Bitcoin block. Observer agreement
-and nondecreasing reports cannot establish real progress. The missing control
-is authenticated chain evidence or an explicitly narrower observer assumption.
+## Availability and deployment boundary
 
-For SV-04, compromised peers give honest A and B different intent combinations.
-Each locks and emits RECOVER for its own combination. Neither can collect both
-honest reports, and neither intent is locally withdrawable. Lowering the report
-threshold or allowing timeout-based unlock does not preserve the safety argument.
+Source operation needs the designated backup when chosen. Activation needs intact
+backup state, the enrolled ST and trusted user approval. Ordinary continuation
+needs all five peers, useful WT service, fixed SARs, signing cooperation, required
+public artifacts and safe chain observation. Honest eventual cooperation and
+admitted resources permit recovery from lost acknowledgments, hidden messages
+that are eventually delivered, and candidate loss after preparation. Malicious
+withholding, resource exhaustion and simultaneous pair loss can force fallback.
 
-For SV-06, test target substitution, private-policy changes, old checkpoints,
-independent redraw, repeated recovery attempts, hidden obligations, hidden votes,
-activation duress handling and recipient certificate installation. The easiest route
-to spending, suppressing rescue, reducing uncertainty or forcing predictable
-fallback must be assessed against the base adversary. Full withdrawal recovery
-and implementation assurance remain unfinished.
+For SV-03, keep real block height at 100 while colluding observers claim 101,
+102 and 103 in otherwise valid messages. Local spacing comparisons and genuine
+SAR receipts cannot establish that Bitcoin advanced. Authenticated chain observation
+and reorganization handling need a separate accepted protocol change before any
+real-time coercion-delay claim is made. Observer agreement is not that control.
 
-Exact checkpoint and activation schemas, combined lifecycle and coercion analysis, full signed
-and encrypted setup vectors, reorg handling, device fault tests and measured
-resource admission remain required before adoption.
+Deployment requires independent review of the full codec and signature domains,
+signed and encrypted cross-implementation vectors, firmware enforcement of every
+output barrier, power-loss tests at all writes, rollback-resistant counters,
+nonce fault tests, complete safe and duress timing traces, storage and endurance
+measurements, and operational recovery before fallback timelocks mature. These
+are assurance tasks for the specified mechanism; no missing measurement is
+reported as an unresolved control in the accepted SPEC threat model.

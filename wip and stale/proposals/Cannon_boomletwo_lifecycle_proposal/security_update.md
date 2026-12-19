@@ -36,17 +36,24 @@ for resumption. The paired ST still has to confirm that attempt.
 
 ## Identity replacement and withdrawal continuation
 
-The user moves the activated Boomletwo to Niso for delivery of the exact saved
-certificate. Boomletwo verifies the Iso signature and the ST response locally.
-Niso distributes the public certificate carrying the two identity signatures.
+Iso relays the committed certificate to ST. ST matches it to the query it
+approved and verifies the replacement signature. It installs the new paired
+Boomlet key before prompting the user to move Boomletwo to Niso. Niso relays
+the delivery packet to WT.
 
-Recipients verify both signatures, the setup binding and the predecessor and
-replacement keys. Each recipient durably installs the accepted key and exact
+The peers, WT and SAR verify both signatures, the setup binding and the
+predecessor and replacement keys. Each durably installs the accepted key and exact
 certificate for that peer position with a signed receipt over the setup ID and
 certificate digest before acknowledging or accepting new actions under the
 replacement identity. Exact retries return that receipt.
 An updated recipient rejects new actions under the old identity and verifies
 historical evidence under its recorded context.
+
+WT authenticates the delivery packet, distributes the certificate to the other
+peers, and forwards the padding to the setup-bound SAR. Peer receipts and the
+SAR-encrypted receipt return through WT and Niso. Boomletwo verifies each
+receipt against the expected recipient and saved certificate before recording
+installation.
 
 A source that already holds the required withdrawal evidence can still sign
 locally with Iso. A surviving valid fragment remains usable for its committed
@@ -82,7 +89,9 @@ These cases are pending.
 | Refuse the replacement on ST and resume on Iso. | ST sends no activation response. Boomletwo remains `ACTIVATING` and returns the exact saved query. |
 | Replay an Iso signature from a closed, unapproved connection or an ST answer for another attempt, or substitute the setup, key pair or nonce. | Boomletwo rejects the input without changing accepted authority. |
 | Swap the ST envelope direction or operation, change the query digest, or use a wrong signer's receipt for a different certificate. | Envelope, response or receipt verification fails at its expected actor without accepting the substituted object. |
-| Shut down Iso or interrupt its power before and after Boomletwo accepts the normal-key signature. | Before acceptance, the next connection gets a fresh signing request. After acceptance, explicit resume returns the saved ST query packet or completion after activation commits. |
+| Trace SAR certificate delivery from Niso's view. | Niso sees WT as the network endpoint. The SAR signer appears only inside the encrypted receipt that Boomletwo verifies. |
+| Pair a valid certificate with another delivery envelope or replace the SAR padding. | WT rejects the mismatch before installing the key or forwarding the certificate or padding. |
+| Shut down Iso before authorization, after authorization, or before it delivers the committed certificate to ST. | Resume gets a fresh request, the saved query, or the committed certificate according to Boomletwo's saved stage. ST prompts the move to Niso after installing the key. |
 | Complete activation offline, power-cycle Boomletwo, then connect it to Niso. | Boomletwo returns the exact committed certificate. Niso can retry distribution without a new offline ceremony. |
 | Restart or lose a reply around activation commit or recipient installation. | Exact retries recover the committed certificate or acknowledgment. No successor key or response is consumed twice. |
 | Installation reaches only some recipients and the source returns. | Updated recipients reject new source-key actions. Other recipients require certificate installation before accepting new replacement-key actions. |
