@@ -1,6 +1,6 @@
 @startuml st_replacement_diagram
 skinparam sequenceMessageAlign left
-title Cannon Secure Terminal Replacement Sequence Diagram
+title Secure Terminal Replacement Sequence Diagram
 
 box "User Side" #AliceBlue
 actor User order 1 #LightCyan
@@ -24,9 +24,8 @@ hnote over User #LavenderBlush:  User receives the prompt from Iso and selects t
 
 ' Step 3
 User o-> ST:  <b>StReplacementStInput1 \n magic: "st_replacement_display_st_key"
-hnote over ST #LavenderBlush:  ST receives the key display request from User. While unpaired, it generates an identity key if needed \n and durably stores the private key before displaying st_new_pubkey. Repeating the selection displays the same key.
-hnote over ST #Pink:  Assert paired_boomlet_identity_pubkey == Null
-hnote over ST #Lavender:  If st_identity_privkey == Null: \n     st_identity_privkey := generate_private_key() \n st_new_pubkey := derive_public_key(st_identity_privkey)
+hnote over ST #LavenderBlush:  The new ST receives the key display request from User, generates its identity key, \n and durably stores the private key before displaying st_new_pubkey.
+hnote over ST #Lavender:  st_identity_privkey := generate_private_key() \n st_new_pubkey := derive_public_key(st_identity_privkey)
 
 ' Step 4
 ST o-> Iso:  <b>StReplacementStIsoMessage1 \n st_new_pubkey
@@ -45,22 +44,25 @@ hnote over Iso #Lavender:  st_replacement_statement := (st_new_pubkey: st_new_pu
 
 ' Step 7
 Iso o-> Boomlet:  <b>StReplacementIsoBoomletMessage2 \n st_replacement_statement_signed_by_normal_0
-hnote over Boomlet #LavenderBlush:  Boomlet receives the signed statement from Iso and checks the signature, keys, state and counter. \n On a higher counter, it atomically installs the ST key and counter, clears outstanding ST nonces, volatile queries and channel caches, \n and retires unfinished new-set input. An equal-counter retry for the installed key returns the acknowledgment without a write.
+hnote over Boomlet #LavenderBlush:  Boomlet receives the signed statement from Iso and checks the signature, keys, state and counter. \n On a higher counter, it atomically installs the ST key and counter, clears outstanding ST nonces, volatile queries and channel caches, \n and retires unfinished new-set input. On acceptance, it signs an installation report with the installed ST key and stored normal key. \n An equal-counter retry for the installed key returns a report without a write.
 hnote over Boomlet #Pink:  Assert verify_signature(0x02 || normal_pubkey_0, "Boomerang/st/replacement_statement", \n st_replacement_statement_signed_by_normal_0) == True
 hnote over Boomlet #Lavender:  st_replacement_statement := st_replacement_statement_signed_by_normal_0.content
 hnote over Boomlet #Pink:  Assert st_replacement_statement.boomlet_identity_pubkey == boomlet_identity_pubkey \n Assert canonical_public_key_bytes(st_replacement_statement.st_new_pubkey) == st_replacement_statement.st_new_pubkey \n Assert setup_state == BOOMLET_READY \n Assert withdrawal_state == IDLE \n Assert approved_withdrawal_id == Null \n Assert st_replacement_statement.st_pairing_counter > st_pairing_counter || \n (st_replacement_statement.st_pairing_counter == st_pairing_counter && \n st_replacement_statement.st_new_pubkey == st_identity_public_key)
 opt st_replacement_statement.st_pairing_counter > st_pairing_counter
 hnote over Boomlet #Orange:  <b>Checkpoint (point of no return)</b> \n Boomlet commits the new ST key and pairing counter (SPEC §18.6).
 end
+hnote over Boomlet #Lavender:  st_replacement_installed := (magic: "st_replacement_installed", \n st_new_pubkey: st_replacement_statement.st_new_pubkey, normal_pubkey: normal_pubkey_0) \n st_replacement_installed_signed_by_boomlet := sign_message(boomlet_identity_privkey, \n "Boomerang/st/replacement_installed", st_replacement_installed)
 
 ' Step 8
-Boomlet o-> Iso:  <b>StReplacementBoomletIsoMessage2 \n magic: "st_replacement_installed"
-hnote over Iso #LavenderBlush:  Iso receives {magic: "st_replacement_installed"} from Boomlet and relays the ST key from step 4 \n and the Boomlet key from step 6 to ST.
+Boomlet o-> Iso:  <b>StReplacementBoomletIsoMessage2 \n st_replacement_installed_signed_by_boomlet
+hnote over Iso #LavenderBlush:  Iso receives the installation report from Boomlet, checks the signer against the Boomlet key from step 6, \n and relays the report unchanged to ST.
+hnote over Iso #Pink:  Assert st_replacement_installed_signed_by_boomlet.signer_identity_pubkey == boomlet_identity_pubkey
 
 ' Step 9
-Iso o-> ST:  <b>StReplacementIsoStMessage1 \n st_new_pubkey \n boomlet_identity_pubkey
-hnote over ST #LavenderBlush:  ST receives the key pair from Iso. It checks that st_new_pubkey names its own key. \n On acceptance, an unpaired ST durably records the Boomlet key and a paired ST retains its existing pair. \n On rejection, ST leaves its state intact.
-hnote over ST #Pink:  Assert st_identity_privkey != Null \n Assert canonical_public_key_bytes(boomlet_identity_pubkey) == boomlet_identity_pubkey \n Assert st_new_pubkey == derive_public_key(st_identity_privkey) \n Assert paired_boomlet_identity_pubkey == Null || paired_boomlet_identity_pubkey == boomlet_identity_pubkey
+Iso o-> ST:  <b>StReplacementIsoStMessage1 \n st_replacement_installed_signed_by_boomlet
+hnote over ST #LavenderBlush:  ST receives the installation report from Iso. It verifies Boomlet's signature and checks that st_new_pubkey names its own key. \n On acceptance, ST durably records boomlet_identity_pubkey and normal_pubkey from the report. On rejection, ST records no pairing.
+hnote over ST #Lavender:  boomlet_identity_pubkey := st_replacement_installed_signed_by_boomlet.signer_identity_pubkey \n st_replacement_installed := st_replacement_installed_signed_by_boomlet.content
+hnote over ST #Pink:  Assert canonical_public_key_bytes(boomlet_identity_pubkey) == boomlet_identity_pubkey \n Assert verify_signature(boomlet_identity_pubkey, "Boomerang/st/replacement_installed", \n st_replacement_installed_signed_by_boomlet) == True \n Assert st_replacement_installed.magic == "st_replacement_installed" \n Assert st_replacement_installed.st_new_pubkey == derive_public_key(st_identity_privkey) \n Assert canonical_public_key_bytes(0x02 || st_replacement_installed.normal_pubkey) \n == (0x02 || st_replacement_installed.normal_pubkey)
 
 alt Pairing checks pass
 
@@ -72,7 +74,7 @@ else A pairing check fails
 autonumber 10 "<b>[00]"
 ' Step 10
 ST o-> User:  <b>StReplacementStOutput1 \n magic: "st_replacement_st_failed"
-hnote over User #LavenderBlush:  User receives the failure result and selects the key display on the intended ST.
+hnote over User #LavenderBlush:  User receives the failure result and selects the key display on the same ST.
 ref over User, Iso, ST: Repeat steps 3 through 10 in the same Iso session
 end
 end group

@@ -26,7 +26,7 @@ apply. An invalid guard result stalls the setup attempt under SPEC Section 18.
 | Transition | Required local proof |
 | --- | --- |
 | `EMPTY -> INSTALLED` | Successful key generation, aggregate-key validation, and applet initialization on an empty Boomlet. |
-| `INSTALLED -> ST_ENROLLED` | Two fresh nonce-bound consent rounds resolve to the same five-element set. |
+| `INSTALLED -> ST_ENROLLED` | Two fresh nonce-bound consent rounds resolve to the same five-element set. Boomlet initializes `st_pairing_counter` to zero. |
 | `ST_ENROLLED -> PARAMS_REVIEWED` | Boomlet verifies ST's signature over the exact outstanding nonce-bound setup commitment. |
 | `PARAMS_REVIEWED -> PARAMETERS_AGREED` | Boomlet verifies one identical signed `boomerang_params_fingerprint` from every peer. |
 | `PARAMETERS_AGREED -> WT_READY` | Boomlet verifies its local `WtSetupReceipt` and the five matching `wt_ready` checkpoint signatures. |
@@ -45,7 +45,7 @@ apply. An invalid guard result stalls the setup attempt under SPEC Section 18.
 | `WtSetupReceipt` | Local `setup_instance_id` and common `boomerang_params_fingerprint`. | Signed by the selected WT for the specific peer registration. |
 | `SarSetupResponse` | Setup ID, doxing identifier, and the static rescue-data ciphertext commitment required by SPEC Section 13.9. | Signed by the setup-bound SAR, encrypted for the peer Boomlet, and carried in a WT-signed wrapper. |
 | `BoomletBackupRequest` | Target Boomletwo public key and reconstructed normal public key. | Signed by the normal private key and accepted once by the active Boomlet. |
-| `BoomletBackupState` | Authorized long-lived state, including the active `setup_instance_id`; it excludes any withdrawal mystery. | Authenticated and encrypted from active Boomlet to the named Boomletwo target. |
+| `BoomletBackupState` | Setup-bound state in schema version 2, including `setup_instance_id`. It excludes ST pairing state and any withdrawal mystery. | Authenticated and encrypted from active Boomlet to the named Boomletwo target. |
 | `BackupDone` | Setup ID, target Boomletwo key, and source Boomlet identity. | Signed by Boomletwo after successful authenticated import. |
 | Setup checkpoint | `checkpoint(setup_instance_id, phase, previous_checkpoint)`. | Signed by every Boomlet for `wt_ready`, `sar_ready`, and `boomlet_ready`; every receiver requires the same value and expected signers. |
 

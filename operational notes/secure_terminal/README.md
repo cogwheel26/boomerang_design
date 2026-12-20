@@ -20,9 +20,13 @@ Later, given the possibilities provided by such direct line on communication bet
 
 This document is to clarify the expectations and design requirements from the ST.
 
+For replacement, User pairs a new ST through offline Iso while Boomlet
+is idle. See [SPEC §18.7](../../spec/SPEC.md#187-st-replacement) and the
+[replacement diagram](../../diagrams/ancillary/st_replacement_diagram.puml).
+
 ### Operational expectations from the ST in duress
 
-1. Must have a persistent memory to keep the `boomlet_identity_pubkey` and its own `st_identity_privkey`
+1. Must have persistent memory for `boomlet_identity_pubkey`, `normal_pubkey`, and its own `st_identity_privkey`.
 2. Must be capable of performing cryptographic operations.
 3. Must have a monitor large enough for user to see clearly and small enough to be covered easily to show the duress question.
 4. Must have a camera to scan QR codes as its means of communication to stay air gapped.
@@ -62,7 +66,7 @@ We need a trusted communication device then between the user and boomlet to make
 What does trusted mean?
 
 * Does not give out keys.
-* Does not accept new keys.
+* Preserves its paired Boomlet key during ordinary pairing retries.
 * Does not alter user choices.
 * Does not alter messages received from Boomlet.
 

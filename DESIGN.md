@@ -1120,6 +1120,9 @@ the [audit mappings](security_models/audit_mappings.md#protocol-verification-gui
 
 ## 15. Ancillary procedures and open protocol work
 
+[SPEC §18.7](spec/SPEC.md#187-st-replacement) defines ST replacement through
+offline Iso when the active Boomlet is idle.
+
 Several operational procedures remain unspecified. Service or device loss
 therefore leaves the documented stall or fallback behavior. Adding recovery
 procedures requires a separate security review.
@@ -1127,10 +1130,9 @@ procedures requires a separate security review.
 1. Switching from an unresponsive WT to a new one.
 2. Activating the Boomletwo backup.
 3. Replacing a Niso.
-4. Replacing an ST.
-5. Handling prolonged unavailability of a setup-bound SAR.
-6. Handling timeouts caused by freshness checks.
-7. Handling prolonged peer non-response, including blame assignment and
+4. Handling prolonged unavailability of a setup-bound SAR.
+5. Handling timeouts caused by freshness checks.
+6. Handling prolonged peer non-response, including blame assignment and
    notifying the other peers.
 
 Service failure meanwhile stalls the primary ceremony and does not authorize

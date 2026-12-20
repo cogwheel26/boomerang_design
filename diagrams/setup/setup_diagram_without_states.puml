@@ -96,11 +96,11 @@ hnote over Boomlet #Lavender:  boomlet_0_identity_privkey := generate_private_ke
 
 ' Step 11
 Boomlet -> Iso:  <b>SetupBoomletIsoMessage1 \n boomlet_0_identity_pubkey
-hnote over Iso #LavenderBlush:  Iso receives boomlet_0_identity_pubkey from Boomlet and forwards it to ST.
+hnote over Iso #LavenderBlush:  Iso receives boomlet_0_identity_pubkey from Boomlet and sends it to ST with normal_pubkey_0.
 
 ' Step 12
-Iso o-> ST:  <b>SetupIsoStMessage1 \n boomlet_0_identity_pubkey
-hnote over ST #LavenderBlush:  ST receives boomlet_0_identity_pubkey from Iso, generates a new identity \n private key, derives st_0_identity_pubkey, retains the private key, and returns the public key.
+Iso o-> ST:  <b>SetupIsoStMessage1 \n boomlet_0_identity_pubkey \n normal_pubkey_0
+hnote over ST #LavenderBlush:  ST receives {boomlet_0_identity_pubkey, normal_pubkey_0} from Iso and validates both keys. \n It generates an identity keypair, durably stores its private key and the received keys, and returns st_0_identity_pubkey.
 hnote over ST #Lavender:  st_0_identity_privkey := generate_private_key() \n st_0_identity_pubkey := derive_public_key(st_0_identity_privkey)
 
 ' Step 13
@@ -175,7 +175,7 @@ hnote over Boomlet #Lavender:  duress_signal_index_with_nonce := decrypt_from_st
 hnote over Boomlet #Pink:  Assert duress_signal_index_with_nonce.nonce == duress_check_space_with_nonce.nonce
 hnote over Boomlet #Pink:  Assert count(duress_signal_index_with_nonce.content.indices) == 5 \n Assert all_unique(duress_signal_index_with_nonce.content.indices) \n Assert min(duress_signal_index_with_nonce.content.indices) >= 1 && max(duress_signal_index_with_nonce.content.indices) <= 193
 hnote over Boomlet #Pink:  Assert same_countries(duress_check_space.space[duress_signal_index_with_nonce.content.indices], \n duress_consent_set)
-hnote over Boomlet #Lavender:  consent_counter := 0 \n under_duress := false
+hnote over Boomlet #Lavender:  consent_counter := 0 \n st_pairing_counter := 0 \n under_duress := false
 
 ' Step 27
 Boomlet o-> Iso:  <b>SetupBoomletIsoMessage4 \n magic: "setup_duress_finished"
@@ -470,11 +470,11 @@ hnote over Iso #Lavender:  coin_type := 0 if network is mainnet else 1 \n master
 
 ' Step 77
 Iso o-> Boomlet:  <b>SetupIsoBoomletMessage5 \n backup_request_signed_by_normal_0
-hnote over Boomlet #LavenderBlush:  Boomlet receives backup_request_signed_by_normal_0 from Iso and verifies \n normal_pubkey_0's signature under domain "Boomerang/setup/backup_request". It requires \n backup_normal_pubkey equal to normal_pubkey_0 and takes boomletwo_Identity_pubkey from backup_request.backup_boomlet_pubkey. \n Boomlet constructs BoomletBackupState from memory and requires its setup_instance_id to equal the active setup ID. \n It encrypts the state for Boomletwo using context \n {"backup_state"}. It sends the encrypted state, boomlet_0_identity_pubkey, boomerang_params, and the local \n signed SAR response to Iso. \n No final setup_checkpoint exists yet.
-hnote over Boomlet #Pink:  Assert backup_complete == False \n Assert verify_signature(normal_pubkey_0, "Boomerang/setup/backup_request", \n backup_request_signed_by_normal_0) == True
+hnote over Boomlet #LavenderBlush:  Boomlet receives backup_request_signed_by_normal_0 from Iso and verifies \n normal_pubkey_0's signature under domain "Boomerang/setup/backup_request". It requires \n backup_normal_pubkey equal to normal_pubkey_0 and takes boomletwo_Identity_pubkey from backup_request.backup_boomlet_pubkey. \n Boomlet forms boomlet_backup_state from the fields of BoomletBackupState in SPEC §10 and requires its setup_instance_id to equal the active setup ID. \n It encrypts the state for Boomletwo using context \n {"backup_state"}. It sends the encrypted state, boomlet_0_identity_pubkey, boomerang_params, and the local \n signed SAR response to Iso. \n No final setup_checkpoint exists yet.
+hnote over Boomlet #Pink:  Assert backup_complete == False \n Assert verify_signature(0x02 || normal_pubkey_0, "Boomerang/setup/backup_request", \n backup_request_signed_by_normal_0) == True
 hnote over Boomlet #Lavender:  backup_request := backup_request_signed_by_normal_0.content
 hnote over Boomlet #Pink:  Assert backup_request.backup_normal_pubkey == normal_pubkey_0
-hnote over Boomlet #Lavender:  boomletwo_Identity_pubkey := backup_request.backup_boomlet_pubkey \n boomlet_backup_state := boomlet.memory
+hnote over Boomlet #Lavender:  boomletwo_Identity_pubkey := backup_request.backup_boomlet_pubkey
 hnote over Boomlet #Pink:  Assert boomlet_backup_state.setup_instance_id == setup_instance_id
 hnote over Boomlet #Lavender:  boomlet_0_backup_encrypted_by_boomlet_0_for_boomletwo := encrypt_for_boomletwo(context: canonical_encode("backup_state"), \n content: boomlet_backup_state)
 
@@ -505,7 +505,7 @@ hnote over Iso #LavenderBlush:  Iso receives {magic: \n "setup_user_is_asked_to_
 Iso o-> Boomletwo:  <b>SetupIsoBoomletwo2 \n boomlet_0_identity_pubkey \n boomlet_0_backup_encrypted_by_boomlet_0_for_boomletwo
 hnote over Boomletwo #LavenderBlush:  Boomletwo receives {boomlet_0_identity_pubkey, \n boomlet_0_backup_encrypted_by_boomlet_0_for_boomletwo} from Iso and first requires that no BoomletBackupState has been imported. It \n decrypts BoomletBackupState \n using context \n {"backup_state"}. It takes setup_instance_id from the authenticated state and imports every state field. \n BackupDone contains the imported setup_instance_id, backup_boomlet_pubkey set to boomletwo_Identity_pubkey, \n and boomlet_pubkey set to boomlet_0_identity_pubkey. Boomletwo signs it with boomletwo_Identity_privkey under \n domain "Boomerang/setup/backup_done".
 hnote over Boomletwo #Pink:  Assert no BoomletBackupState has been imported
-hnote over Boomletwo #Lavender:  boomlet_backup_state := decrypt_from_boomlet_0(context: canonical_encode("backup_state"), \n envelope: boomlet_0_backup_encrypted_by_boomlet_0_for_boomletwo) \n setup_instance_id := boomlet_backup_state.setup_instance_id \n boomletwo.memory += boomlet_backup_state \n backup_done := BackupDone{ \n setup_instance_id: setup_instance_id, \n backup_boomlet_pubkey: boomletwo_Identity_pubkey, \n boomlet_pubkey: boomlet_0_identity_pubkey \n } \n backup_done_signed_by_boomletwo := sign_message(boomletwo_Identity_privkey, "Boomerang/setup/backup_done", \n backup_done)
+hnote over Boomletwo #Lavender:  boomlet_backup_state := decrypt_from_boomlet_0(context: canonical_encode("backup_state"), \n envelope: boomlet_0_backup_encrypted_by_boomlet_0_for_boomletwo) \n backup_done := BackupDone{ \n setup_instance_id: boomlet_backup_state.setup_instance_id, \n backup_boomlet_pubkey: boomletwo_Identity_pubkey, \n boomlet_pubkey: boomlet_0_identity_pubkey \n } \n backup_done_signed_by_boomletwo := sign_message(boomletwo_Identity_privkey, "Boomerang/setup/backup_done", \n backup_done)
 
 ' Step 82
 Boomletwo o-> Iso:  <b>SetupBoomletwoIso2 \n backup_done_signed_by_boomletwo

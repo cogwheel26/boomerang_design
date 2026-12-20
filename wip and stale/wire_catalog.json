@@ -165,7 +165,11 @@
         "ConsentRotationAnswer": "tuple<SignedMessage<MessageWithNonce<u64>>, DuressSignalIndex>",
         "ConsentSetChange": "tuple<SignedMessage<MessageWithNonce<u64>>, Collection<u16>, bool>",
         "ConsentReset": "tuple<u64, bytes32, CbcCmacEnvelope<SignedMessage<CbcCmacEnvelope<bytes32>>>>",
-        "RotationStatus": "tuple<u8, DuressCheckSpace>"
+        "RotationStatus": "tuple<u8, DuressCheckSpace>",
+        "StReplacementStart": "tuple<text>",
+        "StReplacementStatement": "tuple<bytes33, bytes33, u32>",
+        "StReplacementInstalled": "tuple<text, bytes33, bytes32>",
+        "BoomletwoActivationStKey": "tuple<bytes33, bytes32>"
       },
       "context_wrong_value": "reject"
     },
@@ -180,6 +184,10 @@
         "Boomerang/consent_rotation/v1/reset": "tuple<u64, bytes32, CbcCmacEnvelope<SignedMessage<CbcCmacEnvelope<bytes32>>>>",
         "Boomerang/consent_rotation/v1/consent_set_received": "bytes32",
         "Boomerang/consent_rotation/v1/reset_ack": "bytes32",
+        "Boomerang/st/replacement_start": "tuple<text>",
+        "Boomerang/st/replacement_statement": "tuple<bytes33, bytes33, u32>",
+        "Boomerang/st/replacement_installed": "tuple<text, bytes33, bytes32>",
+        "Boomerang/boomletwo/activation_st_key": "tuple<bytes33, bytes32>",
         "Boomerang/setup/peer_setup_record": "PeerSetupRecord",
         "Boomerang/setup/params_review_approval": "MessageWithNonce<bytes32>",
         "Boomerang/setup/agreement": "bytes32",
@@ -532,7 +540,7 @@
     {
       "id": 23,
       "name": "BoomletBackupState",
-      "version": 1,
+      "version": 2,
       "fields": [
         { "id": 1, "name": "setup_instance_id", "type": "bytes32", "required": true },
         { "id": 2, "name": "boomlet_identity_private_key", "type": "bytes32", "required": true },
@@ -540,18 +548,17 @@
         { "id": 4, "name": "boomlet_musig2_private_share", "type": "bytes32", "required": true },
         { "id": 5, "name": "boomlet_musig2_public_share", "type": "bytes32", "required": true },
         { "id": 6, "name": "normal_public_key", "type": "bytes32", "required": true },
-        { "id": 7, "name": "st_identity_public_key", "type": "bytes33", "required": true },
-        { "id": 8, "name": "tor_secret_key", "type": "bytes", "required": true },
-        { "id": 9, "name": "selected_sar_id", "type": "SarId", "required": true },
-        { "id": 10, "name": "doxing_key", "type": "bytes32", "required": true },
-        { "id": 11, "name": "duress_consent_set", "type": "Collection<u16>", "required": true, "exact_items": { "constant": "duress_selection_count" } },
-        { "id": 12, "name": "peer_setup_record_signed_by_boomlet", "type": "SignedMessage<PeerSetupRecord>", "required": true },
-        { "id": 13, "name": "boomerang_params", "type": "BoomerangParams", "required": true },
-        { "id": 14, "name": "setup_checkpoint", "type": "bytes32", "required": true },
-        { "id": 15, "name": "sar_setup_response_signed_by_sar", "type": "SignedMessage<SarSetupResponse>", "required": true },
-        { "id": 16, "name": "replay_state", "type": "value", "required": true, "context_rule": "boomlet_backup_replay_state" },
-        { "id": 17, "name": "consent_counter", "type": "u64", "required": true },
-        { "id": 18, "name": "under_duress", "type": "bool", "required": true }
+        { "id": 7, "name": "tor_secret_key", "type": "bytes", "required": true },
+        { "id": 8, "name": "selected_sar_id", "type": "SarId", "required": true },
+        { "id": 9, "name": "doxing_key", "type": "bytes32", "required": true },
+        { "id": 10, "name": "duress_consent_set", "type": "Collection<u16>", "required": true, "exact_items": { "constant": "duress_selection_count" } },
+        { "id": 11, "name": "peer_setup_record_signed_by_boomlet", "type": "SignedMessage<PeerSetupRecord>", "required": true },
+        { "id": 12, "name": "boomerang_params", "type": "BoomerangParams", "required": true },
+        { "id": 13, "name": "setup_checkpoint", "type": "bytes32", "required": true },
+        { "id": 14, "name": "sar_setup_response_signed_by_sar", "type": "SignedMessage<SarSetupResponse>", "required": true },
+        { "id": 15, "name": "replay_state", "type": "value", "required": true, "context_rule": "boomlet_backup_replay_state" },
+        { "id": 16, "name": "consent_counter", "type": "u64", "required": true },
+        { "id": 17, "name": "under_duress", "type": "bool", "required": true }
       ]
     },
     {

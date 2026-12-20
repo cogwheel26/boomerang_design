@@ -28,7 +28,7 @@ hnote over Iso #Lavender:  coin_type := 0 if network is mainnet else 1 \n master
 ' Step 75
 Iso o-> Boomlet:  <b>SetupIsoBoomletMessage8 \n backup_skip_signed_by_normal_0
 hnote over Boomlet #LavenderBlush:  Boomlet checks the normal-key signature and setup ID, requires an empty backup key slot, \n and commits backup_complete before replying. Valid retries return the same status without another write.
-hnote over Boomlet #Pink:  Assert verify_signature(normal_pubkey_0, "Boomerang/setup/backup_skip", backup_skip_signed_by_normal_0) == True \n Assert backup_skip_signed_by_normal_0.content == setup_instance_id \n Assert setup_state == SAR_READY || (setup_state == BOOMLET_READY && backup_complete == True) \n Assert boomletwo_Identity_pubkey == Null
+hnote over Boomlet #Pink:  Assert verify_signature(0x02 || normal_pubkey_0, "Boomerang/setup/backup_skip", backup_skip_signed_by_normal_0) == True \n Assert backup_skip_signed_by_normal_0.content == setup_instance_id \n Assert setup_state == SAR_READY || (setup_state == BOOMLET_READY && backup_complete == True) \n Assert boomletwo_Identity_pubkey == Null
 
 ref over User, Iso, Boomlet: Continue at setup step 86 with SetupBoomletIsoMessage6 from Boomlet to Iso
 

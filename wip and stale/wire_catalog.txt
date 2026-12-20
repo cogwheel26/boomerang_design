@@ -3,7 +3,7 @@ Boomerang wire catalog
 Summary
 Catalog status structural_contexts_incomplete
 Schemas 30
-Fields 115
+Fields 114
 
 Structural profile constants
 peer_count 5
@@ -102,6 +102,12 @@ Boomerang/consent_rotation/v1/reset => tuple<u64, bytes32,
 Boomerang/consent_rotation/v1/consent_set_received => bytes32; content 33 bytes, signed 202
   bytes; depth 1
 Boomerang/consent_rotation/v1/reset_ack => bytes32; content 33 bytes, signed 191 bytes; depth 1
+Boomerang/st/replacement_start => tuple<text>; size OPEN; depth 2
+Boomerang/st/replacement_statement => tuple<bytes33, bytes33, u32>; content 76 bytes, signed 229
+  bytes; depth 2
+Boomerang/st/replacement_installed => tuple<text, bytes33, bytes32>; size OPEN; depth 2
+Boomerang/boomletwo/activation_st_key => tuple<bytes33, bytes32>; content 70 bytes, signed 226
+  bytes; depth 2
 Boomerang/setup/peer_setup_record => PeerSetupRecord; size OPEN; depth 3
 Boomerang/setup/params_review_approval => MessageWithNonce<bytes32>; content 77 bytes, signed
   234 bytes; depth 2
@@ -156,6 +162,19 @@ ConsentReset => tuple<u64, bytes32, CbcCmacEnvelope<SignedMessage<CbcCmacEnvelop
 RotationStatus => tuple<u8, DuressCheckSpace>; exactly 598 bytes
   element 0: u8
   element 1: DuressCheckSpace
+StReplacementStart => tuple<text>; exactly None bytes
+  element 0: text
+StReplacementStatement => tuple<bytes33, bytes33, u32>; exactly 76 bytes
+  element 0: bytes33
+  element 1: bytes33
+  element 2: u32
+StReplacementInstalled => tuple<text, bytes33, bytes32>; exactly None bytes
+  element 0: text
+  element 1: bytes33
+  element 2: bytes32
+BoomletwoActivationStKey => tuple<bytes33, bytes32>; exactly 70 bytes
+  element 0: bytes33
+  element 1: bytes32
 
 Registered dynamic rescue payload types
 sar_dynamic_registration => tuple<bytes32, DynamicRescueUpload>
@@ -326,6 +345,12 @@ Schema SignedMessage  ID 2  version 1
 |                  | CbcCmacEnvelope<SignedMessage<CbcCmacEnvelope<bytes32>>>>        |
 |                  | Boomerang/consent_rotation/v1/consent_set_received => bytes32    |
 |                  | Boomerang/consent_rotation/v1/reset_ack => bytes32               |
+|                  | Boomerang/st/replacement_start => tuple<text>                    |
+|                  | Boomerang/st/replacement_statement => tuple<bytes33, bytes33,    |
+|                  | u32>                                                             |
+|                  | Boomerang/st/replacement_installed => tuple<text, bytes33,       |
+|                  | bytes32>                                                         |
+|                  | Boomerang/boomletwo/activation_st_key => tuple<bytes33, bytes32> |
 |                  | Boomerang/setup/peer_setup_record => PeerSetupRecord             |
 |                  | Boomerang/setup/params_review_approval =>                        |
 |                  | MessageWithNonce<bytes32>                                        |
@@ -751,9 +776,9 @@ Schema BackupDone  ID 22  version 1
 Exact encoded size  114 bytes
 Deepest structural path  1 containers  BackupDone
 
-Schema BoomletBackupState  ID 23  version 1
+Schema BoomletBackupState  ID 23  version 2
 +----------------+--------------------+------------------------+----------------------+
-| tag 0x40       | schema_id 23       | schema_version 1       | field_count 18       |
+| tag 0x40       | schema_id 23       | schema_version 2       | field_count 17       |
 | 1 byte         | 2 bytes            | 2 bytes                | 2 bytes              |
 +----------------+--------------------+------------------------+----------------------+
 | field_id 1       | setup_instance_id: bytes32                                       |
@@ -774,44 +799,41 @@ Schema BoomletBackupState  ID 23  version 1
 | field_id 6       | normal_public_key: bytes32                                       |
 | 2 bytes          | value 33 bytes; field total 35 bytes                             |
 +------------------+------------------------------------------------------------------+
-| field_id 7       | st_identity_public_key: bytes33                                  |
-| 2 bytes          | value 34 bytes; field total 36 bytes                             |
-+------------------+------------------------------------------------------------------+
-| field_id 8       | tor_secret_key: bytes                                            |
+| field_id 7       | tor_secret_key: bytes                                            |
 | 2 bytes          | variable value; 5-byte value header plus payload                 |
 +------------------+------------------------------------------------------------------+
-| field_id 9       | selected_sar_id: SarId                                           |
+| field_id 8       | selected_sar_id: SarId                                           |
 | 2 bytes          | variable-length nested value                                     |
 +------------------+------------------------------------------------------------------+
-| field_id 10      | doxing_key: bytes32                                              |
+| field_id 9       | doxing_key: bytes32                                              |
 | 2 bytes          | value 33 bytes; field total 35 bytes                             |
 +------------------+------------------------------------------------------------------+
-| field_id 11      | duress_consent_set: Collection<u16>                              |
+| field_id 10      | duress_consent_set: Collection<u16>                              |
 | 2 bytes          | value 20 bytes; field total 22 bytes                             |
 +------------------+------------------------------------------------------------------+
-| field_id 12      | peer_setup_record_signed_by_boomlet:                             |
+| field_id 11      | peer_setup_record_signed_by_boomlet:                             |
 | 2 bytes          | SignedMessage<PeerSetupRecord>                                   |
 |                  | variable-length nested value                                     |
 +------------------+------------------------------------------------------------------+
-| field_id 13      | boomerang_params: BoomerangParams                                |
+| field_id 12      | boomerang_params: BoomerangParams                                |
 | 2 bytes          | variable-length nested value                                     |
 +------------------+------------------------------------------------------------------+
-| field_id 14      | setup_checkpoint: bytes32                                        |
+| field_id 13      | setup_checkpoint: bytes32                                        |
 | 2 bytes          | value 33 bytes; field total 35 bytes                             |
 +------------------+------------------------------------------------------------------+
-| field_id 15      | sar_setup_response_signed_by_sar:                                |
+| field_id 14      | sar_setup_response_signed_by_sar:                                |
 | 2 bytes          | SignedMessage<SarSetupResponse>                                  |
 |                  | value 278 bytes; field total 280 bytes                           |
 +------------------+------------------------------------------------------------------+
-| field_id 16      | replay_state: value                                              |
+| field_id 15      | replay_state: value                                              |
 | 2 bytes          | context-selected encoded value                                   |
 |                  | context rule boomlet_backup_replay_state                         |
 |                  | selected by active_protocol_state                                |
 +------------------+------------------------------------------------------------------+
-| field_id 17      | consent_counter: u64                                             |
+| field_id 16      | consent_counter: u64                                             |
 | 2 bytes          | value 9 bytes; field total 11 bytes                              |
 +------------------+------------------------------------------------------------------+
-| field_id 18      | under_duress: bool                                               |
+| field_id 17      | under_duress: bool                                               |
 | 2 bytes          | value 1 bytes; field total 3 bytes                               |
 +------------------+------------------------------------------------------------------+
 Known nesting lower bound  4 containers  BoomletBackupState ->

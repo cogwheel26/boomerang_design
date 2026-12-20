@@ -58,7 +58,8 @@ note over Boomlet #Lavender
   EMPTY -> INSTALLED
 end note
 Boomlet --> Iso: S-INSTALL-3  boomlet_identity_pubkey_i
-Iso -> ST: S-PAIR-1  pair with boomlet_identity_pubkey_i
+Iso -> ST: S-PAIR-1  boomlet_identity_pubkey_i, normal_pubkey_i
+note over ST #LavenderBlush: Validate the received keys and store them durably with the new ST private key.
 ST --> Iso: S-PAIR-2  st_identity_pubkey_i
 Iso -> Boomlet: S-PAIR-3  st_identity_pubkey_i
 
@@ -72,7 +73,7 @@ loop S-CONSENT  exactly two fresh nonce-bound enrollment rounds
     Store the first resolved set; require the second resolved set to equal it.
   end note
 end
-note over Boomlet #Lavender: INSTALLED -> ST_ENROLLED
+note over Boomlet #Lavender: INSTALLED -> ST_ENROLLED \n st_pairing_counter := 0
 Iso --> User: S-INSTALL-4  mnemonic
 end
 

@@ -19,6 +19,10 @@ The derived views are in [derived/](derived/).
 The [skip backup diagram](../ancillary/skip_backup_diagram.puml) details the
 alternative through Iso.
 
+[ST replacement](../ancillary/st_replacement_diagram.puml) uses the trusted
+Iso relay after setup. [SPEC §18.7](../../spec/SPEC.md#187-st-replacement)
+defines the procedure.
+
 The compact protocol-development source is
 [setup_protocol_development.puml](derived/setup_protocol_development.puml).
 It shows causal gates, trust-boundary crossings, checkpoint order, and Boomlet
@@ -107,9 +111,9 @@ messages or `BoomerangParamsSeed` fields.
 
 10. Boomlet receives {normal_pubkey_0, doxing_key, sar_id} from Iso during installation. It generates an identity private key and derives boomlet_0_identity_pubkey, generates a MuSig2 private share and derives its public share, and combines that public share with normal_pubkey_0 to derive boom_pubkey_0. Computing the aggregate key during installation validates the MuSig2 share and normal public key before setup continues. After successful installation on an empty smart card, Boomlet returns boomlet_0_identity_pubkey to Iso.
 
-11. Iso receives boomlet_0_identity_pubkey from Boomlet and forwards it to ST.
+11. Iso receives boomlet_0_identity_pubkey from Boomlet and sends it to ST with normal_pubkey_0.
 
-12. ST receives boomlet_0_identity_pubkey from Iso, generates a new identity private key, derives st_0_identity_pubkey, retains the private key, and returns the public key.
+12. ST receives {boomlet_0_identity_pubkey, normal_pubkey_0} from Iso and validates both keys. It generates an identity keypair, durably stores its private key and the received keys, and returns st_0_identity_pubkey.
 
 13. Iso receives st_0_identity_pubkey from ST and forwards it to Boomlet.
 
@@ -235,7 +239,7 @@ messages or `BoomerangParamsSeed` fields.
 
 76. Iso receives {milestone_block_collection, network, account, key_index, mnemonic, passphrase, static_doxing_data, doxing_password} from User. It derives normal_privkey_0 at m/52102'/coin_type'/account'/0/key_index using the same values as installation, then derives normal_pubkey_0. BoomletBackupRequest contains backup_boomlet_pubkey set to boomletwo_Identity_pubkey and backup_normal_pubkey set to normal_pubkey_0. Iso signs it with normal_privkey_0 under domain "Boomerang/setup/backup_request". The request omits setup_instance_id because Iso has not yet received authoritative setup state from Boomlet.
 
-77. Boomlet receives backup_request_signed_by_normal_0 from Iso and verifies normal_pubkey_0's signature under domain "Boomerang/setup/backup_request". It requires backup_normal_pubkey equal to normal_pubkey_0 and takes boomletwo_Identity_pubkey from backup_request.backup_boomlet_pubkey. Boomlet constructs BoomletBackupState from memory and requires its setup_instance_id to equal the active setup ID. It encrypts the state for Boomletwo using context {"backup_state"}. It sends the encrypted state, boomlet_0_identity_pubkey, boomerang_params, and the local signed SAR response to Iso. No final setup_checkpoint exists yet.
+77. Boomlet receives backup_request_signed_by_normal_0 from Iso and verifies normal_pubkey_0's signature under domain "Boomerang/setup/backup_request". It requires backup_normal_pubkey equal to normal_pubkey_0 and takes boomletwo_Identity_pubkey from backup_request.backup_boomlet_pubkey. Boomlet forms boomlet_backup_state from the fields of BoomletBackupState in SPEC §10 and requires its setup_instance_id to equal the active setup ID. It encrypts the state for Boomletwo using context {"backup_state"}. It sends the encrypted state, boomlet_0_identity_pubkey, boomerang_params, and the local signed SAR response to Iso. No final setup_checkpoint exists yet.
 
 78. Iso receives {boomlet_0_identity_pubkey, boomlet_0_backup_encrypted_by_boomlet_0_for_boomletwo, boomerang_params, sar_setup_response_signed_by_sar} from Boomlet. It requires boomerang_params.milestone_blocks to equal milestone_block_collection, reconstructs boomerang_descriptor from boomerang_params.peer_ids and boomerang_params.milestone_blocks, and requires equality with boomerang_params.boomerang_descriptor. It also requires boomlet_0_identity_pubkey to appear exactly once in boomerang_params.peer_ids. It uses local network configuration for network-specific display and validation. It NFC-normalizes doxing_password and encodes it as UTF-8 bytes, derives doxing_key as tagged_sha256("Boomerang/doxing_key", doxing_password_bytes), extracts sar_pubkey from the signed response's signer identity, obtains its canonical public-key bytes, derives doxing_key_for_sar as tagged_sha256("Boomerang/doxing_key_for_sar", doxing_key || sar_pubkey_bytes), and derives doxing_data_identifier as tagged_sha256("Boomerang/doxing_data_identifier", doxing_key_for_sar). It verifies the SAR signature under "Boomerang/setup/sar_response", requires the response setup_instance_id to equal boomerang_params.setup_instance_id and its identifier to equal the derived value. Using keys derived from doxing_key_for_sar and "Boomerang/sar_stored_data", context canonical_encode("Boomerang", PROTOCOL_VERSION, "sar_static_data", doxing_data_identifier), the user's static data, and the response IV, Iso recreates the static-data envelope and requires its sha256 to equal the response fingerprint.
 
