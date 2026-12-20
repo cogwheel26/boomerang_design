@@ -1,12 +1,12 @@
-@startuml cannon_st_replacement_sequence
+@startuml st_replacement_diagram
 skinparam sequenceMessageAlign left
 title Cannon Secure Terminal Replacement Sequence Diagram
+
 box "User Side" #AliceBlue
 actor User order 1 #LightCyan
 participant Iso order 2 #LightBlue
 participant Boomlet order 3 #LightPink
 participant ST order 4 #Violet
-participant Boomletwo order 5 #LightGray
 end box
 
 autonumber "<b>[00]"
@@ -15,7 +15,7 @@ group Replace ST on Boomlet
 
 ' Step 1
 User o-> Iso:  <b>StReplacementIsoInput1 \n magic: "st_replacement_start" \n network \n account \n key_index \n mnemonic \n passphrase
-hnote over Iso #LavenderBlush:  User starts replacement on offline Iso and supplies the setup's recovery inputs. \n Iso reconstructs normal_privkey_0 at m/52102'/coin_type'/account'/0/key_index, then prompts User to present the new ST's key QR. \n The default for both account and key_index is 0.
+hnote over Iso #LavenderBlush:  Iso receives the recovery inputs from User and reconstructs normal_privkey_0 under SPEC §9.7.1. \n Iso retains the key for the session and prompts User to present the new ST's key QR.
 hnote over Iso #Lavender:  coin_type := 0 if network is mainnet else 1 \n master_xpriv_0 := derive_master_xpriv(mnemonic, passphrase) \n purpose_xpriv_0 := derive_child_xpriv(master_xpriv_0, 52102, hardened: true) \n coin_xpriv_0 := derive_child_xpriv(purpose_xpriv_0, coin_type, hardened: true) \n account_xpriv_0 := derive_child_xpriv(coin_xpriv_0, account, hardened: true) \n external_xpriv_0 := derive_child_xpriv(account_xpriv_0, 0, hardened: false) \n normal_privkey_0 := derive_child_xpriv(external_xpriv_0, key_index, hardened: false)
 
 ' Step 2
@@ -24,90 +24,57 @@ hnote over User #LavenderBlush:  User receives the prompt from Iso and selects t
 
 ' Step 3
 User o-> ST:  <b>StReplacementStInput1 \n magic: "st_replacement_display_st_key"
-hnote over ST #LavenderBlush:  ST displays the key QR only while unpaired. If it has no identity key, ST generates one and durably stores \n the private key before displaying st_new_pubkey. Repeating the selection on an unpaired ST displays the same key.
+hnote over ST #LavenderBlush:  ST receives the key display request from User. While unpaired, it generates an identity key if needed \n and durably stores the private key before displaying st_new_pubkey. Repeating the selection displays the same key.
 hnote over ST #Pink:  Assert paired_boomlet_identity_pubkey == Null
 hnote over ST #Lavender:  If st_identity_privkey == Null: \n     st_identity_privkey := generate_private_key() \n st_new_pubkey := derive_public_key(st_identity_privkey)
 
 ' Step 4
 ST o-> Iso:  <b>StReplacementStIsoMessage1 \n st_new_pubkey
-hnote over Iso #LavenderBlush:  Iso scans st_new_pubkey from the ST that User presents in reply to its prompt. \n Iso requests Boomlet's challenge after accepting the key.
+hnote over Iso #LavenderBlush:  Iso scans st_new_pubkey from ST and signs the start for Boomlet.
+hnote over Iso #Lavender:  st_replacement_start := (magic: "st_replacement_start") \n st_replacement_start_signed_by_normal_0 := sign_message(normal_privkey_0, \n "Boomerang/st/replacement_start", st_replacement_start)
 
 ' Step 5
-Iso o-> Boomlet:  <b>StReplacementIsoBoomletMessage1 \n magic: "st_replacement_start"
-hnote over Boomlet #LavenderBlush:  Boomlet checks that it is ready and idle. It holds one fresh nonce for this Iso connection. \n Repeated starts before acceptance return the same nonce. Closing the connection discards it.
-hnote over Boomlet #Pink:  Assert setup_state == BOOMLET_READY \n Assert withdrawal_phase == IDLE \n Assert approved_withdrawal_id == Null
-hnote over Boomlet #Lavender:  If st_replacement_nonce == Null: \n st_replacement_nonce := random_bytes(32)
+Iso o-> Boomlet:  <b>StReplacementIsoBoomletMessage1 \n st_replacement_start_signed_by_normal_0
+hnote over Boomlet #LavenderBlush:  Boomlet receives the signed start from Iso. It verifies the signature and checks its local state \n before returning its public key and counter without changing state.
+hnote over Boomlet #Pink:  Assert verify_signature(0x02 || normal_pubkey_0, "Boomerang/st/replacement_start", \n st_replacement_start_signed_by_normal_0) == True \n Assert st_replacement_start_signed_by_normal_0.content == (magic: "st_replacement_start") \n Assert setup_state == BOOMLET_READY \n Assert withdrawal_state == IDLE \n Assert approved_withdrawal_id == Null
 
 ' Step 6
-Boomlet o-> Iso:  <b>StReplacementBoomletIsoMessage1 \n setup_instance_id \n st_replacement_nonce
-hnote over Iso #LavenderBlush:  Iso receives the setup ID and nonce from the attached Boomlet. It signs the setup ID, \n new ST public key and nonce with the normal key.
-hnote over Iso #Lavender:  boomlet_setup_instance_id := setup_instance_id \n st_replacement_authorization := (setup_instance_id, st_new_pubkey, st_replacement_nonce) \n st_replacement_authorization_signed_by_normal_0 := sign_message(normal_privkey_0, \n "Boomerang/st/replacement_authorization", st_replacement_authorization)
+Boomlet o-> Iso:  <b>StReplacementBoomletIsoMessage1 \n boomlet_identity_pubkey \n st_pairing_counter
+hnote over Iso #LavenderBlush:  Iso receives the identity key and counter from Boomlet. It signs a statement with the scanned ST key, \n the received Boomlet key and the received counter plus one.
+hnote over Iso #Lavender:  st_replacement_statement := (st_new_pubkey: st_new_pubkey, \n boomlet_identity_pubkey: boomlet_identity_pubkey, st_pairing_counter: st_pairing_counter + 1) \n st_replacement_statement_signed_by_normal_0 := sign_message(normal_privkey_0, \n "Boomerang/st/replacement_statement", st_replacement_statement)
 
 ' Step 7
-Iso o-> Boomlet:  <b>StReplacementIsoBoomletMessage2 \n st_replacement_authorization_signed_by_normal_0
-hnote over Boomlet #LavenderBlush:  Boomlet verifies the normal-key signature, setup ID and current connection nonce, \n and validates the new ST key. It rechecks readiness and IDLE. A change to a different key waits for any already committed \n rotation that is awaiting a backup receipt. On acceptance, Boomlet consumes the nonce, atomically replaces the paired \n ST key and clears outstanding ST nonces, volatile queries and channel caches. If a recorded rotation still awaits \n new-set input, Boomlet retires that input, releases its pause and keeps its approval as history. Boomlet preserves the \n consent set, counter, under_duress and pending delivery duties. A fresh authorization for the installed key leaves newer ST \n queries intact. After installing the key or accepting fresh authorization for that key, Boomlet encrypts a confirmation \n with a fresh IV. An exact retry on the same connection returns the same reply.
-hnote over Boomlet #Pink:  Assert verify_signature(normal_pubkey_0, "Boomerang/st/replacement_authorization", \n st_replacement_authorization_signed_by_normal_0) == True
-hnote over Boomlet #Lavender:  st_replacement_authorization := st_replacement_authorization_signed_by_normal_0.content
-hnote over Boomlet #Pink:  Assert st_replacement_authorization.setup_instance_id == setup_instance_id \n Assert st_replacement_authorization.st_replacement_nonce == st_replacement_nonce \n Assert canonical_public_key_bytes(st_replacement_authorization.st_new_pubkey) == st_replacement_authorization.st_new_pubkey \n Assert setup_state == BOOMLET_READY \n Assert withdrawal_phase == IDLE \n Assert approved_withdrawal_id == Null \n Assert st_replacement_authorization.st_new_pubkey == st_identity_public_key OR \n (rotation_state == Null OR rotation_state.stage != waiting_receipt)
-hnote over Boomlet #Orange:  <b>Checkpoint (point of no return)</b> \n Boomlet installs the new ST public key (proposed SPEC §18.6).
-
-hnote over Boomlet #Lavender:  st_new_pubkey := st_replacement_authorization.st_new_pubkey \n st_replacement_confirmation := cbc_cmac_encrypt( \n channel_keys(boomlet_identity_privkey, "boomlet", st_new_pubkey, "st", boomlet_identity_pubkey, st_new_pubkey), \n canonical_encode("st_replacement_confirmation"), (magic: "st_replacement_installed"))
+Iso o-> Boomlet:  <b>StReplacementIsoBoomletMessage2 \n st_replacement_statement_signed_by_normal_0
+hnote over Boomlet #LavenderBlush:  Boomlet receives the signed statement from Iso and checks the signature, keys, state and counter. \n On a higher counter, it atomically installs the ST key and counter, clears outstanding ST nonces, volatile queries and channel caches, \n and retires unfinished new-set input. An equal-counter retry for the installed key returns the acknowledgment without a write.
+hnote over Boomlet #Pink:  Assert verify_signature(0x02 || normal_pubkey_0, "Boomerang/st/replacement_statement", \n st_replacement_statement_signed_by_normal_0) == True
+hnote over Boomlet #Lavender:  st_replacement_statement := st_replacement_statement_signed_by_normal_0.content
+hnote over Boomlet #Pink:  Assert st_replacement_statement.boomlet_identity_pubkey == boomlet_identity_pubkey \n Assert canonical_public_key_bytes(st_replacement_statement.st_new_pubkey) == st_replacement_statement.st_new_pubkey \n Assert setup_state == BOOMLET_READY \n Assert withdrawal_state == IDLE \n Assert approved_withdrawal_id == Null \n Assert st_replacement_statement.st_pairing_counter > st_pairing_counter || \n (st_replacement_statement.st_pairing_counter == st_pairing_counter && \n st_replacement_statement.st_new_pubkey == st_identity_public_key)
+opt st_replacement_statement.st_pairing_counter > st_pairing_counter
+hnote over Boomlet #Orange:  <b>Checkpoint (point of no return)</b> \n Boomlet commits the new ST key and pairing counter (SPEC §18.6).
+end
 
 ' Step 8
-Boomlet o-> Iso:  <b>StReplacementBoomletIsoMessage2 \n boomlet_identity_pubkey \n st_replacement_confirmation
-hnote over Iso #LavenderBlush:  Iso receives Boomlet's identity public key and confirmation envelope after commit. \n Iso forwards the tuple to ST.
+Boomlet o-> Iso:  <b>StReplacementBoomletIsoMessage2 \n magic: "st_replacement_installed"
+hnote over Iso #LavenderBlush:  Iso receives {magic: "st_replacement_installed"} from Boomlet and relays the ST key from step 4 \n and the Boomlet key from step 6 to ST.
 
 ' Step 9
-Iso o-> ST:  <b>StReplacementIsoStMessage1 \n boomlet_identity_pubkey \n st_replacement_confirmation
-hnote over ST #LavenderBlush:  ST validates the Boomlet key and checks any existing pairing before opening the confirmation. \n If the envelope verifies and has the expected magic, ST records the key durably while unpaired and displays success. \n A valid repeat of its own pairing displays the same success. Any failure leaves the pairing state intact and displays failure.
-hnote over ST #Pink:  Assert canonical_public_key_bytes(boomlet_identity_pubkey) == boomlet_identity_pubkey \n Assert paired_boomlet_identity_pubkey == Null OR paired_boomlet_identity_pubkey == boomlet_identity_pubkey
-hnote over ST #Lavender:  st_new_pubkey := derive_public_key(st_identity_privkey) \n confirmation_keys := channel_keys(st_identity_privkey, "st", boomlet_identity_pubkey, "boomlet", boomlet_identity_pubkey, st_new_pubkey) \n confirmation := cbc_cmac_decrypt(confirmation_keys, canonical_encode("st_replacement_confirmation"), st_replacement_confirmation)
-hnote over ST #Pink:  Assert confirmation == (magic: "st_replacement_installed")
+Iso o-> ST:  <b>StReplacementIsoStMessage1 \n st_new_pubkey \n boomlet_identity_pubkey
+hnote over ST #LavenderBlush:  ST receives the key pair from Iso. It checks that st_new_pubkey names its own key. \n On acceptance, an unpaired ST durably records the Boomlet key and a paired ST retains its existing pair. \n On rejection, ST leaves its state intact.
+hnote over ST #Pink:  Assert st_identity_privkey != Null \n Assert canonical_public_key_bytes(boomlet_identity_pubkey) == boomlet_identity_pubkey \n Assert st_new_pubkey == derive_public_key(st_identity_privkey) \n Assert paired_boomlet_identity_pubkey == Null || paired_boomlet_identity_pubkey == boomlet_identity_pubkey
+
+alt Pairing checks pass
 
 ' Step 10
-ST o-> User:  <b>StReplacementStOutput1 \n magic: "st_replacement_st_paired" or "st_replacement_st_failed"
-hnote over User #LavenderBlush:  User sees the ST pairing result and sends a choice to Iso. After success, User connects the designated \n inactive Boomletwo if one exists. After failure, User selects the failure option to restart with the intended ST.
+ST o-> User:  <b>StReplacementStOutput1 \n magic: "st_replacement_st_paired"
+hnote over User #LavenderBlush:  User receives the pairing result and should rotate the consent set through the new ST under SPEC §16.7.
+
+else A pairing check fails
+autonumber 10 "<b>[00]"
+' Step 10
+ST o-> User:  <b>StReplacementStOutput1 \n magic: "st_replacement_st_failed"
+hnote over User #LavenderBlush:  User receives the failure result and selects the key display on the intended ST.
+ref over User, Iso, ST: Repeat steps 3 through 10 in the same Iso session
+end
 end group
-
-' Step 11
-User o-> Iso:  <b>StReplacementIsoInput2 \n magic: "st_replacement_boomletwo_connected" or "st_replacement_no_boomletwo" or "st_replacement_st_failed"
-hnote over Iso #LavenderBlush:  Iso waits for User's explicit choice. On failure it starts a fresh connection and returns to step 1. After "st_replacement_no_boomletwo" \n it ends the session. It requests a backup challenge only after "st_replacement_boomletwo_connected".
-
-alt magic == "st_replacement_st_failed"
-ref over User, Iso: Restart at step 1 with the intended ST
-else magic == "st_replacement_no_boomletwo" or "st_replacement_boomletwo_connected"
-opt magic == "st_replacement_boomletwo_connected"
-
-' Step 12
-Iso o-> Boomletwo:  <b>StReplacementIsoBoomletwoMessage1 \n magic: "st_replacement_start"
-hnote over Boomletwo #LavenderBlush:  Boomletwo checks that it is inactive and holds a fresh nonce for its own Iso connection. \n Repeated starts before acceptance return the same nonce. Closing the connection discards it.
-hnote over Boomletwo #Pink:  Assert lifecycle_state == BACKUP_INACTIVE
-hnote over Boomletwo #Lavender:  If st_replacement_nonce == Null: \n st_replacement_nonce := random_bytes(32)
-
-' Step 13
-Boomletwo o-> Iso:  <b>StReplacementBoomletwoIsoMessage1 \n setup_instance_id \n st_replacement_nonce
-hnote over Iso #LavenderBlush:  Iso receives the setup ID and nonce from Boomletwo. It checks that the ID matches Boomlet's \n setup ID from step 6 and signs a fresh authorization for the same new ST key.
-hnote over Iso #Pink:  Assert setup_instance_id == boomlet_setup_instance_id
-hnote over Iso #Lavender:  st_replacement_authorization := (setup_instance_id, st_new_pubkey, st_replacement_nonce) \n st_replacement_authorization_signed_by_normal_0 := sign_message(normal_privkey_0, \n "Boomerang/st/replacement_authorization", st_replacement_authorization)
-
-' Step 14
-Iso o-> Boomletwo:  <b>StReplacementIsoBoomletwoMessage2 \n st_replacement_authorization_signed_by_normal_0
-hnote over Boomletwo #LavenderBlush:  Boomletwo verifies the normal-key signature, setup ID and current connection nonce, \n validates the new ST key and rechecks that it is inactive. It consumes the nonce and atomically replaces its paired \n ST key, clearing any outstanding ST nonces, volatile queries and channel caches. It preserves the consent set, counter, \n under_duress and recorded delivery state. An authorization for the installed key or an exact retry on the same connection \n returns the backup identity key without repeating the write.
-hnote over Boomletwo #Pink:  Assert verify_signature(normal_pubkey_0, "Boomerang/st/replacement_authorization", \n st_replacement_authorization_signed_by_normal_0) == True
-hnote over Boomletwo #Lavender:  st_replacement_authorization := st_replacement_authorization_signed_by_normal_0.content
-hnote over Boomletwo #Pink:  Assert st_replacement_authorization.setup_instance_id == setup_instance_id \n Assert st_replacement_authorization.st_replacement_nonce == st_replacement_nonce \n Assert canonical_public_key_bytes(st_replacement_authorization.st_new_pubkey) == st_replacement_authorization.st_new_pubkey \n Assert lifecycle_state == BACKUP_INACTIVE
-hnote over Boomletwo #Orange:  <b>Checkpoint (point of no return)</b> \n Boomletwo installs the new ST public key (proposed SPEC §18.6).
-
-' Step 15
-Boomletwo o-> Iso:  <b>StReplacementBoomletwoIsoMessage2 \n boomletwo_identity_pubkey
-hnote over Iso #LavenderBlush:  Iso receives the inactive backup's identity public key after the write and displays confirmation to User.
-
-' Step 16
-Iso o-> User:  <b>StReplacementIsoOutput2 \n magic: "st_replacement_boomletwo_paired"
-hnote over User #LavenderBlush:  User sees the Boomletwo pairing confirmation.
-end
-
-ref over User, Boomlet, ST: User starts consent rotation after pairing the applicable devices
-end
 
 @enduml
