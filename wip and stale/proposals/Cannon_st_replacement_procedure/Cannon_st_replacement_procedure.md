@@ -153,12 +153,12 @@ identity public key it needs to verify `signed_replacement`.
 
 | Area | Proposed change |
 | --- | --- |
-| SPEC §§9.3 and 10 | Add `Boomerang/st/replacement_start`, `Boomerang/st/replacement_statement`, and the two ordered tuples. |
-| SPEC §18 | Specify the replacement procedure. |
-| Boomlet state | Add the persistent `st_pairing_counter: u32` field. Setup initializes it to `0`. |
-| SPEC §16.7 step 6 | Boomletwo authenticates the rotation packet under Boomlet's signature only. Boomlet verifies the ST approval. |
-| `BoomletBackupState` | Remove `st_identity_public_key`. |
-| Boomletwo activation | Boomletwo receives the current ST public key in its own normal-key-signed message under `Boomerang/boomletwo/activation_st_key`, bound to a fresh Boomletwo nonce for the activation connection. It rejects `StReplacementStatement` while inactive or activating. After activation, Boomletwo is the active Boomlet, starts its own `st_pairing_counter` at `0`, and replaces its ST through this procedure. It requires the statement to name its own identity key and rejects statements naming the imported source key. |
+| SPEC §7 | Add the protected Boomlet field `st_pairing_counter: u32`, initialized to `0`. ST displays a key only while unpaired and accepts only a repeat of its pairing. |
+| SPEC §§9.3 and 10 | Add `Boomerang/st/replacement_start`, `Boomerang/st/replacement_statement`, their tuples and type IDs. |
+| SPEC §13.10 | Remove `st_identity_public_key` from `BoomletBackupState`. |
+| SPEC §16.7 | Boomletwo no longer verifies the ST approval signature in the backup packet. |
+| SPEC §18 | Add the replacement procedure. |
+| Boomletwo activation | Deliver the ST key under `Boomerang/boomletwo/activation_st_key` with a fresh Boomletwo nonce. An activated Boomletwo replaces its ST through this procedure with its own identity key. |
 
 ## Validation cases
 
